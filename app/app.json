@@ -10,18 +10,6 @@
       "android",
       "web"
     ],
-    "ios": {
-      "infoPlist": {
-        "UIBackgroundModes": [
-          "fetch"
-        ]
-      }
-    },
-    "android": {
-      "permissions": [
-        "RECEIVE_BOOT_COMPLETED"
-      ]
-    },
     "assetBundlePatterns": [
       "**/*"
     ],

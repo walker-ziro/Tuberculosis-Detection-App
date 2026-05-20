@@ -134,7 +134,9 @@ export async function insertScreening(
     params
   );
 
-  return result.insertId ?? 0;
+  const saved = await executeSql("SELECT id FROM screenings WHERE clientId = ?", [clientId]);
+  const savedId = Number(saved.rows._array?.[0]?.id ?? 0);
+  return savedId || result.insertId || 0;
 }
 
 export async function listScreenings(limit = 50): Promise<ScreeningRecord[]> {
