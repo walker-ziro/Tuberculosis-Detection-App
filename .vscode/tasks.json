@@ -1,0 +1,19 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Expo start (app)",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"--prefix",
+				"app",
+				"run",
+				"start"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		}
+	]
+}

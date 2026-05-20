@@ -1,0 +1,5 @@
+
+> tb-dss-server@1.0.0 start
+> node server.js
+
+TB DSS server running on http://localhost:4000
