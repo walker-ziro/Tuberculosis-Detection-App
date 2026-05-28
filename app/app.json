@@ -5,6 +5,13 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.successe23.tbdss",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#0f766e"
+      }
+    },
     "platforms": [
       "ios",
       "android",
@@ -21,6 +28,12 @@
       "expo-sqlite",
       "expo-status-bar",
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "720a75fa-582e-417f-a788-46388f083b45"
+      }
+    },
+    "owner": "walkertech001"
   }
 }

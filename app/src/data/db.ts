@@ -266,7 +266,7 @@ export async function listAllScreenings(): Promise<ScreeningRecord[]> {
 
 export async function listPendingScreenings(limit = 100): Promise<ScreeningRecord[]> {
   const result = await executeSql(
-    "SELECT * FROM screenings WHERE (syncStatus IS NULL OR syncStatus != 'synced') AND (archivedAt IS NULL OR archivedAt = '') ORDER BY createdAt ASC LIMIT ?",
+    "SELECT * FROM screenings WHERE syncStatus IS NULL OR syncStatus != 'synced' ORDER BY createdAt ASC LIMIT ?",
     [limit]
   );
   return mapRecords(result.rows._array ?? []);
@@ -440,7 +440,7 @@ export async function upsertScreeningsFromServer(rows: unknown[]) {
       : String(record.recommendedTests ?? "[]");
 
     await executeSql(
-      "INSERT OR IGNORE INTO screenings (clientId, patientCode, age, sex, coughWeeks, fever, nightSweats, weightLoss, chestPain, fatigue, hemoptysis, tbContact, hivPositive, priorTb, riskScore, riskLevel, detectionCategory, guidance, reasons, redFlags, triggeredRules, urgency, followUpDays, recommendedTests, notes, syncStatus, syncedAt, createdAt, archivedAt, caseStatus, testStatus, followUpAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO screenings (clientId, patientCode, age, sex, coughWeeks, fever, nightSweats, weightLoss, chestPain, fatigue, hemoptysis, tbContact, hivPositive, priorTb, riskScore, riskLevel, detectionCategory, guidance, reasons, redFlags, triggeredRules, urgency, followUpDays, recommendedTests, notes, syncStatus, syncedAt, createdAt, archivedAt, caseStatus, testStatus, followUpAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(clientId) DO UPDATE SET patientCode = excluded.patientCode, age = excluded.age, sex = excluded.sex, coughWeeks = excluded.coughWeeks, fever = excluded.fever, nightSweats = excluded.nightSweats, weightLoss = excluded.weightLoss, chestPain = excluded.chestPain, fatigue = excluded.fatigue, hemoptysis = excluded.hemoptysis, tbContact = excluded.tbContact, hivPositive = excluded.hivPositive, priorTb = excluded.priorTb, riskScore = excluded.riskScore, riskLevel = excluded.riskLevel, detectionCategory = excluded.detectionCategory, guidance = excluded.guidance, reasons = excluded.reasons, redFlags = excluded.redFlags, triggeredRules = excluded.triggeredRules, urgency = excluded.urgency, followUpDays = excluded.followUpDays, recommendedTests = excluded.recommendedTests, notes = excluded.notes, syncStatus = 'synced', syncedAt = excluded.syncedAt, createdAt = excluded.createdAt, archivedAt = excluded.archivedAt, caseStatus = excluded.caseStatus, testStatus = excluded.testStatus, followUpAt = excluded.followUpAt, updatedAt = excluded.updatedAt WHERE screenings.syncStatus = 'synced' OR screenings.updatedAt IS NULL OR screenings.updatedAt = '' OR excluded.updatedAt >= screenings.updatedAt",
       [
         clientId,
         encryptedPatientCode,

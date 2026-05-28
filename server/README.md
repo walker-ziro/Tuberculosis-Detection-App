@@ -28,8 +28,16 @@ http://localhost:4000/admin
 The portal includes analytics, filtering/search, record review, case and test workflow updates,
 follow-up scheduling, archive/unarchive, delete, and CSV/JSON export.
 
-If `API_KEY` is set in `.env`, enter the same key in the portal access field before loading or
-changing records.
+Admin access is controlled by these `.env` values:
+
+```bash
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=change-this-password
+ADMIN_SESSION_SECRET=replace-with-a-long-random-secret
+```
+
+The current local `.env` already contains the requested admin user. Start or restart the server,
+open `/admin`, then sign in with the configured email and password.
 
 ## Storage
 
@@ -49,5 +57,9 @@ MONGODB_COLLECTION=screenings
 
 ```bash
 npm install
+npm run build:admin
 npm run start
 ```
+
+The admin portal is a React app built with Vite. Its source lives in `server/admin`,
+and the production bundle is served from `server/public/admin`.

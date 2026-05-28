@@ -27,6 +27,7 @@ import ScreenShell from "../components/ScreenShell";
 import { RiskAssessment, ScreeningInput, ScreeningRecord, Sex } from "../data/types";
 import { assessTbRisk } from "../data/risk";
 import { getScreeningById, insertScreening, updateScreening } from "../data/db";
+import { requestAutoSync } from "../data/sync";
 
 const sexOptions: { label: string; value: Sex }[] = [
   { label: "Female", value: "female" },
@@ -190,12 +191,14 @@ export default function NewScreeningScreen() {
       const assessment = assessTbRisk(draftInput);
       if (recordId) {
         await updateScreening(recordId, draftInput, assessment);
+        requestAutoSync();
         navigation.navigate("ScreeningResult", { recordId });
       } else {
         const newRecordId = await insertScreening(draftInput, assessment);
         if (!newRecordId) {
           throw new Error("Failed to save the screening record.");
         }
+        requestAutoSync();
         navigation.navigate("ScreeningResult", { recordId: newRecordId });
         resetForm();
       }

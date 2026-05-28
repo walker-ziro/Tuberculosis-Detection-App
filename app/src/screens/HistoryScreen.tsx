@@ -15,6 +15,7 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../navigation/types";
 import { colors } from "../theme/colors";
 import { listScreenings } from "../data/db";
+import { requestAutoSync } from "../data/sync";
 import { RiskLevel, ScreeningRecord } from "../data/types";
 import { formatDate, formatRiskLabel } from "../utils/format";
 import RiskBadge from "../components/RiskBadge";
@@ -33,7 +34,9 @@ export default function HistoryScreen() {
 
   const loadRecords = useCallback(() => {
     setLoading(true);
-    listScreenings(100)
+    requestAutoSync()
+      .catch(() => undefined)
+      .then(() => listScreenings(100))
       .then(setRecords)
       .finally(() => setLoading(false));
   }, []);

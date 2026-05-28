@@ -1,12 +1,14 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "@react-navigation/native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { RootStackParamList } from "../navigation/types";
 import { colors } from "../theme/colors";
 import { archiveScreening, getScreeningById, updateCaseWorkflow } from "../data/db";
 import { CaseStatus, ScreeningRecord, TestStatus } from "../data/types";
+import { requestAutoSync } from "../data/sync";
 import SectionCard from "../components/SectionCard";
 import RiskBadge from "../components/RiskBadge";
 import ActionButton from "../components/ActionButton";
@@ -22,6 +24,34 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
     getScreeningById(route.params.recordId).then(setRecord);
   }, [route.params.recordId]);
 
+  const syncAndRefreshRecord = useCallback(async () => {
+    await requestAutoSync().catch(() => undefined);
+    const nextRecord = await getScreeningById(route.params.recordId);
+    setRecord(nextRecord);
+  }, [route.params.recordId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      requestAutoSync()
+        .catch(() => undefined)
+        .then(() => getScreeningById(route.params.recordId))
+        .then((nextRecord) => {
+          if (active) {
+            setRecord(nextRecord);
+          }
+        });
+      return () => {
+        active = false;
+      };
+    }, [route.params.recordId])
+  );
+
+  useEffect(() => {
+    const timer = setInterval(syncAndRefreshRecord, 10000);
+    return () => clearInterval(timer);
+  }, [syncAndRefreshRecord]);
+
   const refreshRecord = async () => {
     const nextRecord = await getScreeningById(route.params.recordId);
     setRecord(nextRecord);
@@ -32,11 +62,13 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
       return;
     }
     await updateCaseWorkflow(route.params.recordId, caseStatus, testStatus, record.followUpAt);
+    requestAutoSync();
     await refreshRecord();
   };
 
   const handleConfirmArchive = async () => {
     await archiveScreening(route.params.recordId);
+    requestAutoSync();
     navigation.goBack();
   };
 
@@ -127,7 +159,7 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
           <ActionButton
             label="Close"
             icon="folder-outline"
-            onPress={() => handleWorkflowUpdate("closed", record.testStatus)}
+            onPress={() => handleWorkflowUpdate("closed", closedTestStatus(record.testStatus))}
             variant="secondary"
             style={styles.workflowButton}
           />
@@ -261,7 +293,17 @@ function formatUrgency(urgency: ScreeningRecord["urgency"], followUpDays: number
 }
 
 function formatStatus(value: string) {
+  if (value === "closed") {
+    return "completed";
+  }
   return value.replace(/_/g, " ");
+}
+
+function closedTestStatus(status: TestStatus): TestStatus {
+  if (status === "positive" || status === "negative") {
+    return status;
+  }
+  return "negative";
 }
 
 function formatDetectionCategory(category: ScreeningRecord["detectionCategory"]) {

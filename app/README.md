@@ -9,7 +9,7 @@ This Expo/React Native application implements the project guideline: an offline-
 - **Rule-based diagnostic logic:** the embedded risk engine classifies low, moderate, and high TB risk using symptom patterns, red flags, and exposure risks.
 - **Real-time evaluation:** users receive immediate guidance, urgency, recommended checks, and reasons for the risk class.
 - **Local data security:** patient code and notes are encrypted locally.
-- **Synchronization:** pending records can be pushed to the Node server, which supports SQLite fallback or MongoDB Atlas.
+- **Synchronization:** pending records are automatically pushed to the Node server, which supports SQLite fallback or MongoDB Atlas.
 - **Evaluation:** the Reports screen computes accuracy, sensitivity, and specificity from embedded validation cases.
 - **Usability:** a welcome screen, responsive layout, follow-up queue, and case workflow support PHC users.
 
@@ -23,7 +23,7 @@ This Expo/React Native application implements the project guideline: an offline-
 - History search/filtering.
 - Reports dashboard with high-risk rate, weekly trends, follow-up counts, and model metrics.
 - CSV export.
-- Background sync using `expo-background-task`.
+- Automatic foreground sync after record changes plus background sync using `expo-background-task`.
 - Playwright e2e test for create, edit, report, history, and archive flows.
 
 ## Run
@@ -31,6 +31,12 @@ This Expo/React Native application implements the project guideline: an offline-
 ```bash
 npm install
 npm run web
+```
+
+Automatic sync defaults to `http://localhost:4000`. For a hosted or LAN server, set:
+
+```bash
+EXPO_PUBLIC_SYNC_SERVER_URL=https://your-server.example.com
 ```
 
 ## Verify

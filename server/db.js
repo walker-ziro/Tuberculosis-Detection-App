@@ -89,6 +89,13 @@ async function insertMongoScreenings(incoming) {
       continue;
     }
     const payload = JSON.parse(normalized.payload);
+    const existing = await mongoCollection.findOne(
+      { clientId: normalized.clientId },
+      { projection: { _id: 0, updatedAt: 1 } }
+    );
+    if (existing && isNewerThan(payload.updatedAt || normalized.createdAt, existing.updatedAt)) {
+      continue;
+    }
     const result = await mongoCollection.updateOne(
       { clientId: normalized.clientId },
       {
@@ -113,7 +120,15 @@ async function insertMongoScreenings(incoming) {
 
 async function listMongoScreenings(since) {
   await initMongo();
-  const query = since ? { createdAt: { $gt: since } } : {};
+  const query = since
+    ? {
+        $or: [
+          { createdAt: { $gt: since } },
+          { syncedAt: { $gt: since } },
+          { updatedAt: { $gt: since } },
+        ],
+      }
+    : {};
   const rows = await mongoCollection
     .find(query, { projection: { _id: 0 } })
     .sort({ createdAt: -1 })
@@ -201,6 +216,15 @@ function normalizeRecord(raw) {
   return { clientId, createdAt, syncedAt, payload };
 }
 
+function isNewerThan(incomingValue, existingValue) {
+  const incomingTime = Date.parse(String(incomingValue || ""));
+  const existingTime = Date.parse(String(existingValue || ""));
+  if (Number.isNaN(incomingTime) || Number.isNaN(existingTime)) {
+    return false;
+  }
+  return existingTime > incomingTime;
+}
+
 function normalizePayloadForClient(raw) {
   const record = { ...raw };
   const riskLevel = record.riskLevel || record.level || "low";
@@ -253,6 +277,14 @@ async function insertSqliteScreenings(incoming) {
       if (!normalized) {
         continue;
       }
+      const existing = await instance.get("SELECT payload FROM screenings WHERE clientId = ?", [
+        normalized.clientId,
+      ]);
+      const existingPayload = existing ? safeParsePayload(existing.payload) : null;
+      const incomingPayload = JSON.parse(normalized.payload);
+      if (existingPayload && isNewerThan(incomingPayload.updatedAt, existingPayload.updatedAt)) {
+        continue;
+      }
       const result = await statement.run([
         normalized.clientId,
         normalized.createdAt,
@@ -276,8 +308,8 @@ async function listSqliteScreenings(since) {
   const instance = await getSqliteDb();
   const rows = since
     ? await instance.all(
-        "SELECT payload FROM screenings WHERE createdAt > ? ORDER BY createdAt DESC",
-        [since]
+        "SELECT payload FROM screenings WHERE createdAt > ? OR syncedAt > ? ORDER BY createdAt DESC",
+        [since, since]
       )
     : await instance.all("SELECT payload FROM screenings ORDER BY createdAt DESC");
 

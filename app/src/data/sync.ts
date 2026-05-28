@@ -8,6 +8,9 @@ import {
 } from "./db";
 
 const SYNC_RETRIES = 3;
+const DEFAULT_SERVER_URL = process.env.EXPO_PUBLIC_SYNC_SERVER_URL?.trim() || "";
+const FALLBACK_SERVER_URLS = ["http://192.168.18.14:4000", "http://localhost:4000"];
+let autoSyncPromise: ReturnType<typeof runSync> | null = null;
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -29,7 +32,7 @@ async function withRetries<T>(fn: () => Promise<T>, retries = SYNC_RETRIES) {
 }
 
 export async function getServerUrl() {
-  return (await getMetaValue("serverUrl")) ?? "";
+  return (await getMetaValue("serverUrl")) || DEFAULT_SERVER_URL || getWebServerUrl() || FALLBACK_SERVER_URLS[0];
 }
 
 export async function setServerUrl(url: string) {
@@ -41,7 +44,7 @@ export async function getLastSyncAt() {
 }
 
 export async function runSync() {
-  const serverUrl = (await getServerUrl()).trim();
+  const serverUrl = await resolveServerUrl();
   if (!serverUrl) {
     return { ok: false, message: "Server URL is not configured." };
   }
@@ -109,5 +112,67 @@ export async function runSync() {
   }
 
   await setMetaValue("lastSyncAt", new Date().toISOString());
+  await setMetaValue("lastSyncError", "");
   return { ok: true, pushed, pulled };
+}
+
+export function requestAutoSync() {
+  if (!autoSyncPromise) {
+    autoSyncPromise = runSync().finally(() => {
+      autoSyncPromise = null;
+    });
+  }
+  autoSyncPromise.catch(() => {
+    // Automatic sync should never interrupt screening workflows.
+  });
+  return autoSyncPromise;
+}
+
+async function resolveServerUrl() {
+  const storedUrl = ((await getMetaValue("serverUrl")) || "").trim();
+  const candidates = uniqueValues([
+    storedUrl,
+    DEFAULT_SERVER_URL,
+    getWebServerUrl(),
+    ...FALLBACK_SERVER_URLS,
+  ]).filter(Boolean);
+
+  for (const candidate of candidates) {
+    if (await canReachServer(candidate)) {
+      if (candidate !== storedUrl) {
+        await setServerUrl(candidate);
+      }
+      return candidate;
+    }
+  }
+
+  await setMetaValue("lastSyncError", "No sync server could be reached.");
+  return storedUrl || candidates[0] || "";
+}
+
+async function canReachServer(serverUrl: string) {
+  try {
+    const response = await fetchWithTimeout(`${serverUrl}/health`, { method: "GET" }, 4000);
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
+function getWebServerUrl() {
+  const location = globalThis.location;
+  if (!location?.hostname) {
+    return "";
+  }
+  return `${location.protocol}//${location.hostname}:4000`;
+}
+
+function uniqueValues(values: string[]) {
+  return Array.from(new Set(values.map((value) => value.trim()).filter(Boolean)));
 }

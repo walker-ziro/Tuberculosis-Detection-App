@@ -1,10 +1,11 @@
 import React, { useCallback, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 
 import { colors } from "../theme/colors";
-import { getPendingCount, getScreeningSummary, getScreeningTrends, listDueFollowUps } from "../data/db";
+import { getScreeningSummary, getScreeningTrends, listDueFollowUps } from "../data/db";
+import { requestAutoSync } from "../data/sync";
 import { ScreeningRecord, ScreeningSummary, ScreeningTrendPoint } from "../data/types";
 import { evaluateRuleModel } from "../data/evaluation";
 import StatCard from "../components/StatCard";
@@ -12,8 +13,6 @@ import SectionCard from "../components/SectionCard";
 import ActionButton from "../components/ActionButton";
 import ScreenShell from "../components/ScreenShell";
 import { exportScreeningsToCsv } from "../data/reports";
-import { getApiKey, setApiKey } from "../data/secure";
-import { getLastSyncAt, getServerUrl, runSync, setServerUrl } from "../data/sync";
 import { formatDateTime } from "../utils/format";
 
 export default function ReportsScreen() {
@@ -21,38 +20,21 @@ export default function ReportsScreen() {
   const [trends, setTrends] = useState<ScreeningTrendPoint[]>([]);
   const [dueFollowUps, setDueFollowUps] = useState<ScreeningRecord[]>([]);
   const [exporting, setExporting] = useState(false);
-  const [serverUrl, setServerUrlState] = useState("");
-  const [apiKey, setApiKeyState] = useState("");
-  const [lastSyncAt, setLastSyncAt] = useState("");
-  const [pendingCount, setPendingCount] = useState(0);
-  const [syncing, setSyncing] = useState(false);
-  const [saving, setSaving] = useState(false);
 
   const loadSummary = useCallback(() => {
-    Promise.all([getScreeningSummary(), getScreeningTrends(7), listDueFollowUps(5)]).then(([nextSummary, nextTrends, nextDue]) => {
-      setSummary(nextSummary);
-      setTrends(nextTrends);
-      setDueFollowUps(nextDue);
-    });
-  }, []);
-
-  const loadSyncMeta = useCallback(() => {
-    Promise.all([getServerUrl(), getApiKey(), getLastSyncAt(), getPendingCount()])
-      .then(([url, key, lastSync, pending]) => {
-        setServerUrlState(url ?? "");
-        setApiKeyState(key ?? "");
-        setLastSyncAt(lastSync ?? "");
-        setPendingCount(pending ?? 0);
-      })
-      .catch(() => {
-        // Ignore meta loading failures.
+    requestAutoSync()
+      .catch(() => undefined)
+      .then(() => Promise.all([getScreeningSummary(), getScreeningTrends(7), listDueFollowUps(5)]))
+      .then(([nextSummary, nextTrends, nextDue]) => {
+        setSummary(nextSummary);
+        setTrends(nextTrends);
+        setDueFollowUps(nextDue);
       });
   }, []);
 
   const refresh = useCallback(() => {
     loadSummary();
-    loadSyncMeta();
-  }, [loadSummary, loadSyncMeta]);
+  }, [loadSummary]);
 
   useFocusEffect(
     useCallback(() => {
@@ -72,43 +54,12 @@ export default function ReportsScreen() {
     }
   };
 
-  const handleSaveSettings = async () => {
-    try {
-      setSaving(true);
-      await setServerUrl(serverUrl);
-      await setApiKey(apiKey);
-      refresh();
-      Alert.alert("Settings saved", "Server configuration updated.");
-    } catch {
-      Alert.alert("Save failed", "Unable to save server settings.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSync = async () => {
-    try {
-      setSyncing(true);
-      const result = await runSync();
-      if (!result.ok) {
-        Alert.alert("Sync failed", result.message ?? "Unable to sync.");
-        return;
-      }
-      refresh();
-      Alert.alert("Sync complete", `Pushed ${result.pushed} and pulled ${result.pulled}.`);
-    } catch {
-      Alert.alert("Sync failed", "Unable to sync right now.");
-    } finally {
-      setSyncing(false);
-    }
-  };
-
   const evaluation = evaluateRuleModel();
 
   return (
     <ScreenShell
       title="Reports"
-      subtitle="Track screening volume, export offline data, and sync records with a clinic server."
+      subtitle="Track screening volume, follow-ups, model metrics, and CSV exports."
     >
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={styles.grid}>
@@ -204,74 +155,8 @@ export default function ReportsScreen() {
           />
         </SectionCard>
 
-        <SectionCard
-          title="Server Sync"
-          eyebrow="Connectivity"
-          trailing={<SyncStatus pendingCount={pendingCount} lastSyncAt={lastSyncAt} />}
-        >
-          <Text style={styles.sectionText}>
-            Configure a sync endpoint, then push pending offline records when connectivity is available.
-          </Text>
-          <Text style={styles.inputLabel}>Server URL</Text>
-          <TextInput
-            value={serverUrl}
-            onChangeText={setServerUrlState}
-            placeholder="http://192.168.1.14:4000"
-            placeholderTextColor={colors.faint}
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={styles.input}
-          />
-          <Text style={styles.inputLabel}>API key</Text>
-          <TextInput
-            value={apiKey}
-            onChangeText={setApiKeyState}
-            placeholder="Optional"
-            placeholderTextColor={colors.faint}
-            autoCapitalize="none"
-            autoCorrect={false}
-            secureTextEntry
-            style={styles.input}
-          />
-          <View style={styles.syncButtons}>
-            <ActionButton
-              label={saving ? "Saving" : "Save"}
-              icon="save-outline"
-              onPress={handleSaveSettings}
-              loading={saving}
-              style={styles.syncButton}
-            />
-            <ActionButton
-              label={syncing ? "Syncing" : "Sync now"}
-              icon="sync-outline"
-              onPress={handleSync}
-              loading={syncing}
-              variant="secondary"
-              style={styles.syncButton}
-            />
-          </View>
-        </SectionCard>
       </ScrollView>
     </ScreenShell>
-  );
-}
-
-function SyncStatus({ pendingCount, lastSyncAt }: { pendingCount: number; lastSyncAt: string }) {
-  return (
-    <View style={styles.statusPill}>
-      <Ionicons
-        name={pendingCount > 0 ? "cloud-upload-outline" : "checkmark-circle-outline"}
-        size={15}
-        color={pendingCount > 0 ? colors.warning : colors.success}
-      />
-      <Text style={styles.statusText}>
-        {pendingCount > 0
-          ? `${pendingCount} pending`
-          : lastSyncAt
-            ? `Synced ${formatDateTime(lastSyncAt)}`
-            : "No pending"}
-      </Text>
-    </View>
   );
 }
 
@@ -329,46 +214,6 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     fontWeight: "700",
     textTransform: "capitalize",
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    backgroundColor: colors.background,
-    color: colors.text,
-    fontSize: 15,
-    marginBottom: 14,
-  },
-  inputLabel: {
-    color: colors.text,
-    fontWeight: "800",
-    marginBottom: 8,
-  },
-  syncButtons: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-    marginTop: 4,
-  },
-  syncButton: {
-    flexGrow: 1,
-    minWidth: 160,
-  },
-  statusPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: colors.background,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  statusText: {
-    color: colors.muted,
-    fontSize: 12,
-    fontWeight: "800",
   },
   trendChart: {
     flexDirection: "row",

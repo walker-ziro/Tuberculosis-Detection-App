@@ -28,6 +28,9 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+credentials.json
+android/keystores/
+keystores/
 # Database
 *.db
 *.sqlite

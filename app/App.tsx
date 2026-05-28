@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, AppState, StyleSheet, Text, View } from "react-native";
 import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
@@ -9,6 +9,7 @@ import { StatusBar } from "expo-status-bar";
 
 import { initDb } from "./src/data/db";
 import { registerBackgroundSync } from "./src/data/backgroundSync";
+import { requestAutoSync } from "./src/data/sync";
 import { colors } from "./src/theme/colors";
 import { RootStackParamList, TabsParamList } from "./src/navigation/types";
 import NewScreeningScreen from "./src/screens/NewScreeningScreen";
@@ -76,6 +77,7 @@ export default function App() {
         } catch {
           // Ignore background registration failures.
         }
+        requestAutoSync();
         if (active) {
           setDbReady(true);
         }
@@ -90,6 +92,15 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active" && dbReady) {
+        requestAutoSync();
+      }
+    });
+    return () => subscription.remove();
+  }, [dbReady]);
 
   const theme = useMemo(
     () => ({
