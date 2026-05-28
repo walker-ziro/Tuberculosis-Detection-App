@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TB Admin Portal</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/admin/admin.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Tuberculosis DSS</p>
+          <h1>Admin Portal</h1>
+        </div>
+        <div class="topbar-actions">
+          <span id="storageBadge" class="status-pill">Storage</span>
+          <button id="refreshButton" class="icon-button" type="button" title="Refresh">Refresh</button>
+        </div>
+      </header>
+
+      <main class="layout">
+        <aside class="sidebar">
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Access</h2>
+            </div>
+            <label class="field">
+              <span>API key</span>
+              <input id="apiKeyInput" type="password" autocomplete="off" />
+            </label>
+            <button id="saveApiKeyButton" class="secondary-button" type="button">Save key</button>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Filters</h2>
+            </div>
+            <label class="field">
+              <span>Search</span>
+              <input id="searchInput" type="search" placeholder="Patient, status, client ID" />
+            </label>
+            <label class="field">
+              <span>Risk</span>
+              <select id="riskFilter">
+                <option value="all">All risk levels</option>
+                <option value="high">High</option>
+                <option value="moderate">Moderate</option>
+                <option value="low">Low</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Case</span>
+              <select id="caseFilter">
+                <option value="all">All cases</option>
+                <option value="screened">Screened</option>
+                <option value="referred">Referred</option>
+                <option value="testing">Testing</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="treatment_started">Treatment started</option>
+                <option value="closed">Closed</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Test</span>
+              <select id="testFilter">
+                <option value="all">All tests</option>
+                <option value="not_ordered">Not ordered</option>
+                <option value="ordered">Ordered</option>
+                <option value="pending_result">Pending result</option>
+                <option value="negative">Negative</option>
+                <option value="positive">Positive</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Archive</span>
+              <select id="archiveFilter">
+                <option value="active">Active</option>
+                <option value="all">All records</option>
+                <option value="archived">Archived</option>
+              </select>
+            </label>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Exports</h2>
+            </div>
+            <div class="button-row">
+              <button id="csvButton" class="secondary-button" type="button">CSV</button>
+              <button id="jsonButton" class="secondary-button" type="button">JSON</button>
+            </div>
+          </section>
+        </aside>
+
+        <section class="workspace">
+          <section class="metrics" aria-label="Analytics summary">
+            <div class="metric">
+              <span>Total</span>
+              <strong id="metricTotal">0</strong>
+            </div>
+            <div class="metric danger">
+              <span>High risk</span>
+              <strong id="metricHigh">0</strong>
+            </div>
+            <div class="metric warning">
+              <span>Due</span>
+              <strong id="metricDue">0</strong>
+            </div>
+            <div class="metric success">
+              <span>Confirmed</span>
+              <strong id="metricConfirmed">0</strong>
+            </div>
+          </section>
+
+          <section class="content-grid">
+            <section class="records-panel">
+              <div class="panel-heading table-heading">
+                <h2>Screenings</h2>
+                <span id="resultCount" class="muted">0 records</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Patient</th>
+                      <th>Risk</th>
+                      <th>Case</th>
+                      <th>Test</th>
+                      <th>Follow-up</th>
+                      <th>Created</th>
+                    </tr>
+                  </thead>
+                  <tbody id="recordsBody">
+                    <tr>
+                      <td colspan="6" class="empty-cell">Loading</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <aside class="detail-panel">
+              <div id="emptyDetail" class="empty-detail">
+                <p>Select a record</p>
+              </div>
+
+              <div id="recordDetail" class="record-detail hidden">
+                <div class="detail-header">
+                  <div>
+                    <p class="eyebrow">Selected record</p>
+                    <h2 id="detailPatient">Patient</h2>
+                    <p id="detailClient" class="muted"></p>
+                  </div>
+                  <span id="detailRisk" class="risk-badge">Risk</span>
+                </div>
+
+                <dl class="summary-list">
+                  <div><dt>Age</dt><dd id="detailAge"></dd></div>
+                  <div><dt>Sex</dt><dd id="detailSex"></dd></div>
+                  <div><dt>Score</dt><dd id="detailScore"></dd></div>
+                  <div><dt>Category</dt><dd id="detailCategory"></dd></div>
+                </dl>
+
+                <section class="detail-section">
+                  <h3>Clinical Signals</h3>
+                  <div id="signalList" class="tag-list"></div>
+                  <div id="redFlagList" class="alert-list"></div>
+                </section>
+
+                <section class="detail-section">
+                  <h3>Workflow</h3>
+                  <label class="field">
+                    <span>Case status</span>
+                    <select id="caseStatusInput">
+                      <option value="screened">Screened</option>
+                      <option value="referred">Referred</option>
+                      <option value="testing">Testing</option>
+                      <option value="confirmed">Confirmed</option>
+                      <option value="treatment_started">Treatment started</option>
+                      <option value="closed">Closed</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Test status</span>
+                    <select id="testStatusInput">
+                      <option value="not_ordered">Not ordered</option>
+                      <option value="ordered">Ordered</option>
+                      <option value="pending_result">Pending result</option>
+                      <option value="negative">Negative</option>
+                      <option value="positive">Positive</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Follow-up</span>
+                    <input id="followUpInput" type="datetime-local" />
+                  </label>
+                  <label class="field">
+                    <span>Notes</span>
+                    <textarea id="notesInput" rows="5"></textarea>
+                  </label>
+                </section>
+
+                <div class="detail-actions">
+                  <button id="saveRecordButton" class="primary-button" type="button">Save</button>
+                  <button id="archiveRecordButton" class="secondary-button" type="button">Archive</button>
+                  <button id="deleteRecordButton" class="danger-button" type="button">Delete</button>
+                </div>
+              </div>
+            </aside>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+    <script src="/admin/admin.js"></script>
+  </body>
+</html>

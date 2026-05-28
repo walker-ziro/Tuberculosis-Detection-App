@@ -43,6 +43,27 @@ async function listScreenings(since) {
   return listSqliteScreenings(since);
 }
 
+async function getScreening(clientId) {
+  if (mongoUri) {
+    return getMongoScreening(clientId);
+  }
+  return getSqliteScreening(clientId);
+}
+
+async function updateScreening(clientId, patch) {
+  if (mongoUri) {
+    return updateMongoScreening(clientId, patch);
+  }
+  return updateSqliteScreening(clientId, patch);
+}
+
+async function deleteScreening(clientId) {
+  if (mongoUri) {
+    return deleteMongoScreening(clientId);
+  }
+  return deleteSqliteScreening(clientId);
+}
+
 async function initMongo() {
   if (mongoCollection) {
     return;
@@ -100,6 +121,35 @@ async function listMongoScreenings(since) {
     .toArray();
 
   return rows.map((row) => normalizePayloadForClient(row));
+}
+
+async function getMongoScreening(clientId) {
+  await initMongo();
+  const row = await mongoCollection.findOne({ clientId }, { projection: { _id: 0 } });
+  return row ? normalizePayloadForClient(row) : null;
+}
+
+async function updateMongoScreening(clientId, patch) {
+  await initMongo();
+  const row = await getMongoScreening(clientId);
+  if (!row) {
+    return null;
+  }
+  const next = normalizePayloadForClient({
+    ...row,
+    ...normalizeAdminPatch(patch),
+    clientId,
+    createdAt: row.createdAt,
+    updatedAt: new Date().toISOString(),
+  });
+  await mongoCollection.updateOne({ clientId }, { $set: next });
+  return next;
+}
+
+async function deleteMongoScreening(clientId) {
+  await initMongo();
+  const result = await mongoCollection.deleteOne({ clientId });
+  return result.deletedCount > 0;
 }
 
 async function getSqliteDb() {
@@ -163,12 +213,20 @@ function normalizePayloadForClient(raw) {
     score: riskScore,
     reasons: Array.isArray(record.reasons) ? record.reasons : parseArray(record.reasons),
     redFlags: Array.isArray(record.redFlags) ? record.redFlags : parseArray(record.redFlags),
+    triggeredRules: Array.isArray(record.triggeredRules)
+      ? record.triggeredRules
+      : parseArray(record.triggeredRules),
     recommendedTests: Array.isArray(record.recommendedTests)
       ? record.recommendedTests
       : parseArray(record.recommendedTests),
+    detectionCategory: record.detectionCategory || detectionCategoryFromLevel(riskLevel),
     urgency: record.urgency || "routine",
     followUpDays: Number(record.followUpDays ?? 14),
     archivedAt: record.archivedAt || "",
+    caseStatus: record.caseStatus || "screened",
+    testStatus: record.testStatus || "not_ordered",
+    followUpAt: record.followUpAt || "",
+    updatedAt: record.updatedAt || record.createdAt || new Date().toISOString(),
   };
 }
 
@@ -228,6 +286,47 @@ async function listSqliteScreenings(since) {
     .filter((row) => row !== null);
 }
 
+async function getSqliteScreening(clientId) {
+  const instance = await getSqliteDb();
+  const row = await instance.get("SELECT payload FROM screenings WHERE clientId = ?", [clientId]);
+  return row ? safeParsePayload(row.payload) : null;
+}
+
+async function updateSqliteScreening(clientId, patch) {
+  const instance = await getSqliteDb();
+  const row = await instance.get("SELECT payload, createdAt FROM screenings WHERE clientId = ?", [
+    clientId,
+  ]);
+  if (!row) {
+    return null;
+  }
+
+  const current = safeParsePayload(row.payload);
+  if (!current) {
+    return null;
+  }
+
+  const next = normalizePayloadForClient({
+    ...current,
+    ...normalizeAdminPatch(patch),
+    clientId,
+    createdAt: current.createdAt || row.createdAt,
+    updatedAt: new Date().toISOString(),
+  });
+  const syncedAt = new Date().toISOString();
+  await instance.run(
+    "UPDATE screenings SET createdAt = ?, syncedAt = ?, payload = ? WHERE clientId = ?",
+    [next.createdAt, syncedAt, JSON.stringify({ ...next, syncedAt }), clientId]
+  );
+  return { ...next, syncedAt };
+}
+
+async function deleteSqliteScreening(clientId) {
+  const instance = await getSqliteDb();
+  const result = await instance.run("DELETE FROM screenings WHERE clientId = ?", [clientId]);
+  return (result?.changes ?? 0) > 0;
+}
+
 async function migrateFromJson() {
   const migrated = await getMetaValue("jsonMigrated");
   if (migrated === "1") {
@@ -276,9 +375,44 @@ function parseArray(value) {
   }
 }
 
+function detectionCategoryFromLevel(level) {
+  if (level === "high") {
+    return "high_risk_presumptive_tb";
+  }
+  if (level === "moderate") {
+    return "presumptive_tb";
+  }
+  return "low_tb_likelihood";
+}
+
+function normalizeAdminPatch(patch) {
+  const allowed = [
+    "caseStatus",
+    "testStatus",
+    "followUpAt",
+    "archivedAt",
+    "notes",
+    "guidance",
+    "syncStatus",
+  ];
+  const next = {};
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
+    return next;
+  }
+  for (const key of allowed) {
+    if (Object.prototype.hasOwnProperty.call(patch, key)) {
+      next[key] = patch[key] == null ? "" : patch[key];
+    }
+  }
+  return next;
+}
+
 module.exports = {
   getStorageMode,
+  getScreening,
   initDb,
   insertScreenings,
+  updateScreening,
+  deleteScreening,
   listScreenings,
 };

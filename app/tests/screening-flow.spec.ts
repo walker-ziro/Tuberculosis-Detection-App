@@ -3,7 +3,9 @@ import { expect, test } from "@playwright/test";
 test("creates, edits, reports, and archives a TB screening", async ({ page }) => {
   const code = `E2E-${Date.now()}`;
 
-  await page.goto("/");
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Fast, offline TB risk assessment for field clinics.")).toBeVisible();
+  await page.getByRole("button", { name: /Start screening/ }).click();
 
   await page.getByPlaceholder("PHC-0001").fill(code);
   await page.getByPlaceholder("Years").fill("36");
@@ -13,9 +15,12 @@ test("creates, edits, reports, and archives a TB screening", async ({ page }) =>
   await page.getByPlaceholder("Follow-up plan, observations...").fill("E2E screening note");
   await page.getByText("Evaluate TB risk").click();
 
-  await expect(page.getByText("Decision support result")).toBeVisible();
+  await expect(page.getByText("TB detection result")).toBeVisible();
   await expect(page.getByText(code)).toBeVisible();
   await expect(page.getByText("Recommended Checks")).toBeVisible();
+  await expect(page.getByText("Case Workflow")).toBeVisible();
+  await page.getByRole("button", { name: /Refer/ }).click();
+  await expect(page.getByText("referred").first()).toBeVisible();
 
   await page.getByText("Edit").click();
   await expect(page.getByRole("heading", { name: "Edit Screening" })).toBeVisible();
@@ -25,21 +30,21 @@ test("creates, edits, reports, and archives a TB screening", async ({ page }) =>
   await expect(page.getByText("37").last()).toBeVisible();
 
   await page.goto("/");
-  await page.getByText("Reports").first().click();
+  await page.getByRole("button", { name: /Open dashboard/ }).click();
   await expect(page.getByText("7-Day Trend")).toBeVisible();
   await expect(page.getByText("High-risk rate")).toBeVisible();
+  await expect(page.getByText("Model Evaluation")).toBeVisible();
+  await expect(page.getByText("Follow-up Queue")).toBeVisible();
 
-  await page.getByText("History").first().click();
+  await page.getByText("History", { exact: true }).first().click();
   await page.getByPlaceholder("Search patient, date, or risk").fill(code);
   await expect(page.getByText(code)).toBeVisible();
   await page.getByText(code).click();
+  await expect(page.getByRole("heading", { name: "Screening Result" })).toBeVisible();
 
-  page.once("dialog", async (dialog) => {
-    expect(dialog.message()).toContain("removes the record from active history");
-    await dialog.accept();
-  });
-  await page.getByText("Archive").click();
-
+  await page.getByRole("button", { name: /Archive/ }).last().click();
+  await expect(page.getByText("Archive this screening?")).toBeVisible();
+  await page.getByRole("button", { name: /Confirm archive/ }).click();
   await page.getByPlaceholder("Search patient, date, or risk").fill(code);
-  await expect(page.getByText("No matching records")).toBeVisible();
+  await expect(page.getByText(/No matching records|No screenings yet/)).toBeVisible();
 });

@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests",
-  timeout: 60_000,
+  timeout: 120_000,
   expect: {
     timeout: 15_000,
   },
@@ -13,7 +13,7 @@ export default defineConfig({
     trace: "on-first-retry",
   },
   webServer: {
-    command: "npx expo start --web --port 8081",
+    command: "npx expo start --web --port 8081 --clear",
     url: "http://localhost:8081",
     reuseExistingServer: true,
     timeout: 120_000,

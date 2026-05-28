@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { RootStackParamList } from "../navigation/types";
 import { colors } from "../theme/colors";
-import { archiveScreening, getScreeningById } from "../data/db";
-import { ScreeningRecord } from "../data/types";
+import { archiveScreening, getScreeningById, updateCaseWorkflow } from "../data/db";
+import { CaseStatus, ScreeningRecord, TestStatus } from "../data/types";
 import SectionCard from "../components/SectionCard";
 import RiskBadge from "../components/RiskBadge";
 import ActionButton from "../components/ActionButton";
@@ -16,27 +16,28 @@ type Props = NativeStackScreenProps<RootStackParamList, "ScreeningResult">;
 
 export default function ScreeningResultScreen({ navigation, route }: Props) {
   const [record, setRecord] = useState<ScreeningRecord | null>(null);
+  const [confirmArchive, setConfirmArchive] = useState(false);
 
   useEffect(() => {
     getScreeningById(route.params.recordId).then(setRecord);
   }, [route.params.recordId]);
 
-  const handleArchive = () => {
-    Alert.alert(
-      "Archive screening?",
-      "This removes the record from active history and reports, but keeps it stored locally.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Archive",
-          style: "destructive",
-          onPress: async () => {
-            await archiveScreening(route.params.recordId);
-            navigation.goBack();
-          },
-        },
-      ]
-    );
+  const refreshRecord = async () => {
+    const nextRecord = await getScreeningById(route.params.recordId);
+    setRecord(nextRecord);
+  };
+
+  const handleWorkflowUpdate = async (caseStatus: CaseStatus, testStatus: TestStatus) => {
+    if (!record) {
+      return;
+    }
+    await updateCaseWorkflow(route.params.recordId, caseStatus, testStatus, record.followUpAt);
+    await refreshRecord();
+  };
+
+  const handleConfirmArchive = async () => {
+    await archiveScreening(route.params.recordId);
+    navigation.goBack();
   };
 
   if (!record) {
@@ -52,9 +53,10 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.hero}>
         <View style={styles.heroCopy}>
-          <Text style={styles.eyebrow}>Decision support result</Text>
-          <Text style={styles.title}>Score {record.score}</Text>
+          <Text style={styles.eyebrow}>TB detection result</Text>
+          <Text style={styles.title}>{formatDetectionCategory(record.detectionCategory)}</Text>
           <Text style={styles.subtitle}>Screened {formatDateTime(record.createdAt)}</Text>
+          <Text style={styles.modelText}>TB Detection Rule Engine v2.0 · Score {record.score}</Text>
         </View>
         <RiskBadge level={record.level} />
       </View>
@@ -64,6 +66,71 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
         <View style={styles.urgencyPill}>
           <Ionicons name="calendar-outline" size={16} color={colors.primary} />
           <Text style={styles.urgencyText}>{formatUrgency(record.urgency, record.followUpDays)}</Text>
+        </View>
+      </SectionCard>
+
+      <SectionCard title="Detection Logic" eyebrow="Triggered rules">
+        <Text style={styles.bodyText}>{getDetectionSummary(record.detectionCategory)}</Text>
+        <View style={styles.ruleList}>
+          {record.triggeredRules.map((rule) => (
+            <View key={rule.id} style={styles.ruleItem}>
+              <View style={styles.ruleIcon}>
+                <Ionicons name="git-branch-outline" size={16} color={colors.primary} />
+              </View>
+              <View style={styles.ruleCopy}>
+                <Text style={styles.ruleTitle}>{rule.label}</Text>
+                <Text style={styles.ruleText}>{rule.description}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      </SectionCard>
+
+      <SectionCard title="Case Workflow" eyebrow="Follow-up">
+        <View style={styles.workflowGrid}>
+          <SummaryItem label="Case status" value={formatStatus(record.caseStatus)} />
+          <SummaryItem label="Test status" value={formatStatus(record.testStatus)} />
+          <SummaryItem
+            label="Follow-up"
+            value={record.followUpAt ? formatDateTime(record.followUpAt) : "Not set"}
+          />
+        </View>
+        <View style={styles.workflowActions}>
+          <ActionButton
+            label="Refer"
+            icon="send-outline"
+            onPress={() => handleWorkflowUpdate("referred", "ordered")}
+            variant={record.caseStatus === "referred" ? "primary" : "secondary"}
+            style={styles.workflowButton}
+          />
+          <ActionButton
+            label="Testing"
+            icon="flask-outline"
+            onPress={() => handleWorkflowUpdate("testing", "pending_result")}
+            variant={record.caseStatus === "testing" ? "primary" : "secondary"}
+            style={styles.workflowButton}
+          />
+          <ActionButton
+            label="Confirm TB"
+            icon="checkmark-circle-outline"
+            onPress={() => handleWorkflowUpdate("confirmed", "positive")}
+            variant={record.caseStatus === "confirmed" ? "primary" : "secondary"}
+            style={styles.workflowButton}
+          />
+          <ActionButton
+            label="Start treatment"
+            icon="medkit-outline"
+            onPress={() => handleWorkflowUpdate("treatment_started", "positive")}
+            variant={record.caseStatus === "treatment_started" ? "primary" : "secondary"}
+            style={styles.workflowButton}
+          />
+          <ActionButton
+            label="Close"
+            icon="folder-outline"
+            onPress={() => handleWorkflowUpdate("closed", record.testStatus)}
+            variant="secondary"
+            style={styles.workflowButton}
+          />
         </View>
       </SectionCard>
 
@@ -138,10 +205,34 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
         <ActionButton
           label="Archive"
           icon="archive-outline"
-          onPress={handleArchive}
+          onPress={() => setConfirmArchive(true)}
           variant="danger"
         />
       </View>
+
+      {confirmArchive ? (
+        <SectionCard title="Archive this screening?" eyebrow="Confirm">
+          <Text style={styles.bodyText}>
+            This removes the record from active history and reports, but keeps it stored locally.
+          </Text>
+          <View style={styles.confirmActions}>
+            <ActionButton
+              label="Cancel"
+              icon="close-outline"
+              onPress={() => setConfirmArchive(false)}
+              variant="secondary"
+              style={styles.confirmButton}
+            />
+            <ActionButton
+              label="Confirm archive"
+              icon="archive-outline"
+              onPress={handleConfirmArchive}
+              variant="danger"
+              style={styles.confirmButton}
+            />
+          </View>
+        </SectionCard>
+      ) : null}
     </ScrollView>
   );
 }
@@ -167,6 +258,36 @@ function formatUrgency(urgency: ScreeningRecord["urgency"], followUpDays: number
     return `Follow up within ${followUpDays} days`;
   }
   return `Routine follow-up within ${followUpDays} days if symptoms persist`;
+}
+
+function formatStatus(value: string) {
+  return value.replace(/_/g, " ");
+}
+
+function formatDetectionCategory(category: ScreeningRecord["detectionCategory"]) {
+  if (category === "urgent_review") {
+    return "Urgent TB Review";
+  }
+  if (category === "high_risk_presumptive_tb") {
+    return "High-Risk Presumptive TB";
+  }
+  if (category === "presumptive_tb") {
+    return "Presumptive TB";
+  }
+  return "Low TB Likelihood";
+}
+
+function getDetectionSummary(category: ScreeningRecord["detectionCategory"]) {
+  if (category === "urgent_review") {
+    return "The app detected a red-flag TB-compatible presentation that needs same-day clinical review and confirmatory testing.";
+  }
+  if (category === "high_risk_presumptive_tb") {
+    return "The app detected a high-risk symptom pattern consistent with presumptive TB and recommends urgent referral or testing.";
+  }
+  if (category === "presumptive_tb") {
+    return "The app detected TB-compatible symptoms or risk factors that should be followed up with confirmatory testing where available.";
+  }
+  return "The app did not detect enough TB-compatible symptoms or risk factors for immediate referral, but symptoms should be monitored.";
 }
 
 const styles = StyleSheet.create({
@@ -223,9 +344,50 @@ const styles = StyleSheet.create({
     marginTop: 6,
     fontWeight: "600",
   },
+  modelText: {
+    color: colors.primaryDark,
+    fontSize: 13,
+    fontWeight: "800",
+    marginTop: 8,
+  },
   bodyText: {
     color: colors.text,
     lineHeight: 22,
+  },
+  ruleList: {
+    gap: 10,
+    marginTop: 14,
+  },
+  ruleItem: {
+    flexDirection: "row",
+    gap: 10,
+    backgroundColor: colors.background,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+  },
+  ruleIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 999,
+    backgroundColor: colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ruleCopy: {
+    flex: 1,
+  },
+  ruleTitle: {
+    color: colors.text,
+    fontWeight: "900",
+    marginBottom: 4,
+  },
+  ruleText: {
+    color: colors.muted,
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: "600",
   },
   reasonRow: {
     flexDirection: "row",
@@ -271,6 +433,21 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 10,
   },
+  workflowGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginBottom: 14,
+  },
+  workflowActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  workflowButton: {
+    flexGrow: 1,
+    minWidth: 145,
+  },
   summaryItem: {
     flexGrow: 1,
     flexBasis: 132,
@@ -309,5 +486,15 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 2,
     marginBottom: 8,
+  },
+  confirmActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginTop: 14,
+  },
+  confirmButton: {
+    flexGrow: 1,
+    minWidth: 160,
   },
 });

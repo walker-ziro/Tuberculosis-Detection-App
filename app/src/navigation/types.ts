@@ -1,5 +1,8 @@
+import { NavigatorScreenParams } from "@react-navigation/native";
+
 export type RootStackParamList = {
-  Tabs: undefined;
+  Welcome: undefined;
+  Tabs: NavigatorScreenParams<TabsParamList> | undefined;
   ScreeningResult: { recordId: number };
   EditScreening: { recordId: number };
 };

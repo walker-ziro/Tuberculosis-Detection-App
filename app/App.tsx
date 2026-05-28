@@ -16,6 +16,7 @@ import HistoryScreen from "./src/screens/HistoryScreen";
 import ReportsScreen from "./src/screens/ReportsScreen";
 import ScreeningResultScreen from "./src/screens/ScreeningResultScreen";
 import AboutScreen from "./src/screens/AboutScreen";
+import WelcomeScreen from "./src/screens/WelcomeScreen";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<TabsParamList>();
@@ -134,6 +135,7 @@ export default function App() {
       <NavigationContainer theme={theme}>
         <StatusBar style="dark" />
         <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="Welcome" component={WelcomeScreen} />
           <Stack.Screen name="Tabs" component={TabNavigator} />
           <Stack.Screen
             name="EditScreening"

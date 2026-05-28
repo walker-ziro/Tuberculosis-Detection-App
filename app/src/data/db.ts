@@ -2,6 +2,10 @@ import { openDatabaseAsync, SQLiteDatabase } from "expo-sqlite";
 import { decryptField, encryptField } from "./crypto";
 import {
   RiskAssessment,
+  CaseStatus,
+  DetectionCategory,
+  DetectionRule,
+  TestStatus,
   ScreeningInput,
   ScreeningRecord,
   ScreeningSummary,
@@ -23,7 +27,7 @@ function getDb() {
   }
   return dbPromise;
 }
-const SCHEMA_VERSION = "3";
+const SCHEMA_VERSION = "4";
 
 async function executeSql(sql: string, params: (string | number)[] = []) {
   const db = await getDb();
@@ -45,12 +49,17 @@ async function executeSql(sql: string, params: (string | number)[] = []) {
 export async function initDb() {
   await executeSql("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)");
   await executeSql(
-    "CREATE TABLE IF NOT EXISTS screenings (id INTEGER PRIMARY KEY AUTOINCREMENT, clientId TEXT, patientCode TEXT, age INTEGER, sex TEXT, coughWeeks INTEGER, fever INTEGER, nightSweats INTEGER, weightLoss INTEGER, chestPain INTEGER, fatigue INTEGER, hemoptysis INTEGER, tbContact INTEGER, hivPositive INTEGER, priorTb INTEGER, riskScore INTEGER, riskLevel TEXT, guidance TEXT, reasons TEXT, redFlags TEXT, urgency TEXT, followUpDays INTEGER, recommendedTests TEXT, notes TEXT, syncStatus TEXT, syncedAt TEXT, createdAt TEXT, archivedAt TEXT)"
+    "CREATE TABLE IF NOT EXISTS screenings (id INTEGER PRIMARY KEY AUTOINCREMENT, clientId TEXT, patientCode TEXT, age INTEGER, sex TEXT, coughWeeks INTEGER, fever INTEGER, nightSweats INTEGER, weightLoss INTEGER, chestPain INTEGER, fatigue INTEGER, hemoptysis INTEGER, tbContact INTEGER, hivPositive INTEGER, priorTb INTEGER, riskScore INTEGER, riskLevel TEXT, detectionCategory TEXT, guidance TEXT, reasons TEXT, redFlags TEXT, triggeredRules TEXT, urgency TEXT, followUpDays INTEGER, recommendedTests TEXT, notes TEXT, syncStatus TEXT, syncedAt TEXT, createdAt TEXT, archivedAt TEXT, caseStatus TEXT, testStatus TEXT, followUpAt TEXT, updatedAt TEXT)"
+  );
+  await executeSql(
+    "CREATE TABLE IF NOT EXISTS audit_events (id INTEGER PRIMARY KEY AUTOINCREMENT, recordId INTEGER, action TEXT, details TEXT, createdAt TEXT)"
   );
 
-  const alterStatements = [
+  const screeningAlterStatements = [
     "ALTER TABLE screenings ADD COLUMN reasons TEXT",
     "ALTER TABLE screenings ADD COLUMN redFlags TEXT",
+    "ALTER TABLE screenings ADD COLUMN detectionCategory TEXT",
+    "ALTER TABLE screenings ADD COLUMN triggeredRules TEXT",
     "ALTER TABLE screenings ADD COLUMN urgency TEXT",
     "ALTER TABLE screenings ADD COLUMN followUpDays INTEGER",
     "ALTER TABLE screenings ADD COLUMN recommendedTests TEXT",
@@ -58,9 +67,45 @@ export async function initDb() {
     "ALTER TABLE screenings ADD COLUMN syncStatus TEXT",
     "ALTER TABLE screenings ADD COLUMN syncedAt TEXT",
     "ALTER TABLE screenings ADD COLUMN archivedAt TEXT",
+    "ALTER TABLE screenings ADD COLUMN caseStatus TEXT",
+    "ALTER TABLE screenings ADD COLUMN testStatus TEXT",
+    "ALTER TABLE screenings ADD COLUMN followUpAt TEXT",
+    "ALTER TABLE screenings ADD COLUMN updatedAt TEXT",
   ];
 
-  for (const statement of alterStatements) {
+  for (const statement of screeningAlterStatements) {
+    await tryMigration(statement);
+  }
+
+  const auditAlterStatements = [
+    "ALTER TABLE audit_events ADD COLUMN recordId INTEGER",
+    "ALTER TABLE audit_events ADD COLUMN action TEXT",
+    "ALTER TABLE audit_events ADD COLUMN details TEXT",
+    "ALTER TABLE audit_events ADD COLUMN createdAt TEXT",
+  ];
+
+  for (const statement of auditAlterStatements) {
+    await tryMigration(statement);
+  }
+
+  await executeSql(
+    "UPDATE audit_events SET createdAt = ? WHERE createdAt IS NULL OR createdAt = ''",
+    [new Date().toISOString()]
+  );
+
+  await executeSql(
+    "UPDATE audit_events SET details = '' WHERE details IS NULL"
+  );
+
+  await executeSql(
+    "UPDATE audit_events SET action = 'legacy_event' WHERE action IS NULL OR action = ''"
+  );
+
+  await executeSql(
+    "UPDATE audit_events SET recordId = 0 WHERE recordId IS NULL"
+  );
+
+  async function tryMigration(statement: string) {
     try {
       await executeSql(statement);
     } catch {
@@ -72,11 +117,15 @@ export async function initDb() {
   await executeSql("CREATE INDEX IF NOT EXISTS idx_screenings_riskLevel ON screenings(riskLevel)");
   await executeSql("CREATE INDEX IF NOT EXISTS idx_screenings_syncStatus ON screenings(syncStatus)");
   await executeSql("CREATE INDEX IF NOT EXISTS idx_screenings_archivedAt ON screenings(archivedAt)");
+  await executeSql("CREATE INDEX IF NOT EXISTS idx_screenings_followUpAt ON screenings(followUpAt)");
+  await executeSql("CREATE INDEX IF NOT EXISTS idx_screenings_caseStatus ON screenings(caseStatus)");
   await executeSql("CREATE UNIQUE INDEX IF NOT EXISTS idx_screenings_clientId ON screenings(clientId)");
 
   await executeSql(
     "UPDATE screenings SET syncStatus = 'pending' WHERE syncStatus IS NULL OR syncStatus = ''"
   );
+  await executeSql("UPDATE screenings SET caseStatus = 'screened' WHERE caseStatus IS NULL OR caseStatus = ''");
+  await executeSql("UPDATE screenings SET testStatus = 'not_ordered' WHERE testStatus IS NULL OR testStatus = ''");
 
   const missingClientIds = await executeSql(
     "SELECT id FROM screenings WHERE clientId IS NULL OR clientId = ''"
@@ -96,6 +145,7 @@ export async function insertScreening(
   assessment: RiskAssessment
 ): Promise<number> {
   const createdAt = new Date().toISOString();
+  const followUpAt = createFollowUpDate(assessment.followUpDays, createdAt);
   const clientId = createClientId();
   const encryptedPatientCode = await encryptField(input.patientCode.trim());
   const encryptedNotes = await encryptField(input.notes.trim());
@@ -116,9 +166,11 @@ export async function insertScreening(
     input.priorTb ? 1 : 0,
     assessment.score,
     assessment.level,
+    assessment.detectionCategory,
     assessment.guidance,
     JSON.stringify(assessment.reasons),
     JSON.stringify(assessment.redFlags),
+    JSON.stringify(assessment.triggeredRules),
     assessment.urgency,
     assessment.followUpDays,
     JSON.stringify(assessment.recommendedTests),
@@ -127,16 +179,24 @@ export async function insertScreening(
     "",
     createdAt,
     "",
+    "screened",
+    "not_ordered",
+    followUpAt,
+    createdAt,
   ];
 
   const result = await executeSql(
-    "INSERT INTO screenings (clientId, patientCode, age, sex, coughWeeks, fever, nightSweats, weightLoss, chestPain, fatigue, hemoptysis, tbContact, hivPositive, priorTb, riskScore, riskLevel, guidance, reasons, redFlags, urgency, followUpDays, recommendedTests, notes, syncStatus, syncedAt, createdAt, archivedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO screenings (clientId, patientCode, age, sex, coughWeeks, fever, nightSweats, weightLoss, chestPain, fatigue, hemoptysis, tbContact, hivPositive, priorTb, riskScore, riskLevel, detectionCategory, guidance, reasons, redFlags, triggeredRules, urgency, followUpDays, recommendedTests, notes, syncStatus, syncedAt, createdAt, archivedAt, caseStatus, testStatus, followUpAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     params
   );
 
   const saved = await executeSql("SELECT id FROM screenings WHERE clientId = ?", [clientId]);
   const savedId = Number(saved.rows._array?.[0]?.id ?? 0);
-  return savedId || result.insertId || 0;
+  const recordId = savedId || result.insertId || 0;
+  if (recordId) {
+    await insertAuditEvent(recordId, "screening_created", `Risk level: ${assessment.level}`);
+  }
+  return recordId;
 }
 
 export async function listScreenings(limit = 50): Promise<ScreeningRecord[]> {
@@ -159,8 +219,12 @@ export async function getScreeningById(id: number): Promise<ScreeningRecord | nu
 
 export async function getScreeningSummary(): Promise<ScreeningSummary> {
   const result = await executeSql(
-    "SELECT COUNT(*) as total, SUM(CASE WHEN riskLevel = 'high' AND (archivedAt IS NULL OR archivedAt = '') THEN 1 ELSE 0 END) as high, SUM(CASE WHEN riskLevel = 'moderate' AND (archivedAt IS NULL OR archivedAt = '') THEN 1 ELSE 0 END) as moderate, SUM(CASE WHEN riskLevel = 'low' AND (archivedAt IS NULL OR archivedAt = '') THEN 1 ELSE 0 END) as low, SUM(CASE WHEN archivedAt IS NOT NULL AND archivedAt != '' THEN 1 ELSE 0 END) as archived, SUM(CASE WHEN syncStatus IS NULL OR syncStatus != 'synced' THEN 1 ELSE 0 END) as pending, SUM(CASE WHEN createdAt >= ? AND (archivedAt IS NULL OR archivedAt = '') THEN 1 ELSE 0 END) as lastSevenDays FROM screenings",
-    [new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()]
+    "SELECT COUNT(*) as total, SUM(CASE WHEN riskLevel = 'high' AND (archivedAt IS NULL OR archivedAt = '') THEN 1 ELSE 0 END) as high, SUM(CASE WHEN riskLevel = 'moderate' AND (archivedAt IS NULL OR archivedAt = '') THEN 1 ELSE 0 END) as moderate, SUM(CASE WHEN riskLevel = 'low' AND (archivedAt IS NULL OR archivedAt = '') THEN 1 ELSE 0 END) as low, SUM(CASE WHEN archivedAt IS NOT NULL AND archivedAt != '' THEN 1 ELSE 0 END) as archived, SUM(CASE WHEN syncStatus IS NULL OR syncStatus != 'synced' THEN 1 ELSE 0 END) as pending, SUM(CASE WHEN createdAt >= ? AND (archivedAt IS NULL OR archivedAt = '') THEN 1 ELSE 0 END) as lastSevenDays, SUM(CASE WHEN followUpAt <= ? AND (archivedAt IS NULL OR archivedAt = '') AND caseStatus NOT IN ('closed', 'treatment_started') THEN 1 ELSE 0 END) as dueToday, SUM(CASE WHEN followUpAt < ? AND (archivedAt IS NULL OR archivedAt = '') AND caseStatus NOT IN ('closed', 'treatment_started') THEN 1 ELSE 0 END) as overdue, SUM(CASE WHEN caseStatus IN ('referred', 'testing') AND (archivedAt IS NULL OR archivedAt = '') THEN 1 ELSE 0 END) as referred, SUM(CASE WHEN caseStatus IN ('confirmed', 'treatment_started') AND (archivedAt IS NULL OR archivedAt = '') THEN 1 ELSE 0 END) as confirmed FROM screenings",
+    [
+      new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
+      endOfTodayIso(),
+      startOfTodayIso(),
+    ]
   );
   const row = result.rows._array?.[0] ?? {
     total: 0,
@@ -170,6 +234,10 @@ export async function getScreeningSummary(): Promise<ScreeningSummary> {
     archived: 0,
     pending: 0,
     lastSevenDays: 0,
+    dueToday: 0,
+    overdue: 0,
+    referred: 0,
+    confirmed: 0,
   };
   const activeTotal = Number(row.high ?? 0) + Number(row.moderate ?? 0) + Number(row.low ?? 0);
   const high = Number(row.high ?? 0);
@@ -182,6 +250,10 @@ export async function getScreeningSummary(): Promise<ScreeningSummary> {
     pending: Number(row.pending ?? 0),
     highRiskRate: activeTotal > 0 ? Math.round((high / activeTotal) * 100) : 0,
     lastSevenDays: Number(row.lastSevenDays ?? 0),
+    dueToday: Number(row.dueToday ?? 0),
+    overdue: Number(row.overdue ?? 0),
+    referred: Number(row.referred ?? 0),
+    confirmed: Number(row.confirmed ?? 0),
   };
 }
 
@@ -208,7 +280,7 @@ export async function updateScreening(
   const encryptedPatientCode = await encryptField(input.patientCode.trim());
   const encryptedNotes = await encryptField(input.notes.trim());
   await executeSql(
-    "UPDATE screenings SET patientCode = ?, age = ?, sex = ?, coughWeeks = ?, fever = ?, nightSweats = ?, weightLoss = ?, chestPain = ?, fatigue = ?, hemoptysis = ?, tbContact = ?, hivPositive = ?, priorTb = ?, riskScore = ?, riskLevel = ?, guidance = ?, reasons = ?, redFlags = ?, urgency = ?, followUpDays = ?, recommendedTests = ?, notes = ?, syncStatus = 'pending', syncedAt = '' WHERE id = ?",
+    "UPDATE screenings SET patientCode = ?, age = ?, sex = ?, coughWeeks = ?, fever = ?, nightSweats = ?, weightLoss = ?, chestPain = ?, fatigue = ?, hemoptysis = ?, tbContact = ?, hivPositive = ?, priorTb = ?, riskScore = ?, riskLevel = ?, detectionCategory = ?, guidance = ?, reasons = ?, redFlags = ?, triggeredRules = ?, urgency = ?, followUpDays = ?, recommendedTests = ?, notes = ?, followUpAt = ?, updatedAt = ?, syncStatus = 'pending', syncedAt = '' WHERE id = ?",
     [
       encryptedPatientCode,
       input.age,
@@ -225,23 +297,55 @@ export async function updateScreening(
       input.priorTb ? 1 : 0,
       assessment.score,
       assessment.level,
+      assessment.detectionCategory,
       assessment.guidance,
       JSON.stringify(assessment.reasons),
       JSON.stringify(assessment.redFlags),
+      JSON.stringify(assessment.triggeredRules),
       assessment.urgency,
       assessment.followUpDays,
       JSON.stringify(assessment.recommendedTests),
       encryptedNotes,
+      createFollowUpDate(assessment.followUpDays),
+      new Date().toISOString(),
       id,
     ]
   );
+  await insertAuditEvent(id, "screening_updated", `Risk recalculated as ${assessment.level}`);
 }
 
 export async function archiveScreening(id: number): Promise<void> {
   await executeSql(
-    "UPDATE screenings SET archivedAt = ?, syncStatus = 'pending', syncedAt = '' WHERE id = ?",
-    [new Date().toISOString(), id]
+    "UPDATE screenings SET archivedAt = ?, updatedAt = ?, syncStatus = 'pending', syncedAt = '' WHERE id = ?",
+    [new Date().toISOString(), new Date().toISOString(), id]
   );
+  await insertAuditEvent(id, "screening_archived", "Record removed from active workflow");
+}
+
+export async function updateCaseWorkflow(
+  id: number,
+  caseStatus: CaseStatus,
+  testStatus: TestStatus,
+  followUpAt?: string
+): Promise<void> {
+  const updatedAt = new Date().toISOString();
+  await executeSql(
+    "UPDATE screenings SET caseStatus = ?, testStatus = ?, followUpAt = ?, updatedAt = ?, syncStatus = 'pending', syncedAt = '' WHERE id = ?",
+    [caseStatus, testStatus, followUpAt ?? "", updatedAt, id]
+  );
+  await insertAuditEvent(
+    id,
+    "case_workflow_updated",
+    `Case: ${caseStatus}; Test: ${testStatus}; Follow-up: ${followUpAt || "not set"}`
+  );
+}
+
+export async function listDueFollowUps(limit = 5): Promise<ScreeningRecord[]> {
+  const result = await executeSql(
+    "SELECT * FROM screenings WHERE followUpAt IS NOT NULL AND followUpAt != '' AND followUpAt <= ? AND (archivedAt IS NULL OR archivedAt = '') AND caseStatus NOT IN ('closed', 'treatment_started') ORDER BY followUpAt ASC LIMIT ?",
+    [endOfTodayIso(), limit]
+  );
+  return mapRecords(result.rows._array ?? []);
 }
 
 export async function getScreeningTrends(days = 7): Promise<ScreeningTrendPoint[]> {
@@ -287,6 +391,17 @@ export async function updateScreeningSyncStatus(
   );
 }
 
+export async function insertAuditEvent(recordId: number, action: string, details: string) {
+  try {
+    await executeSql(
+      "INSERT INTO audit_events (recordId, action, details, createdAt) VALUES (?, ?, ?, ?)",
+      [recordId, action, details, new Date().toISOString()]
+    );
+  } catch (error) {
+    console.warn("Unable to write audit event", error);
+  }
+}
+
 export async function getPendingCount() {
   const result = await executeSql(
     "SELECT COUNT(*) as total FROM screenings WHERE syncStatus IS NULL OR syncStatus != 'synced'"
@@ -317,12 +432,15 @@ export async function upsertScreeningsFromServer(rows: unknown[]) {
     const redFlags = Array.isArray(record.redFlags)
       ? JSON.stringify(record.redFlags)
       : String(record.redFlags ?? "[]");
+    const triggeredRules = Array.isArray(record.triggeredRules)
+      ? JSON.stringify(record.triggeredRules)
+      : String(record.triggeredRules ?? "[]");
     const recommendedTests = Array.isArray(record.recommendedTests)
       ? JSON.stringify(record.recommendedTests)
       : String(record.recommendedTests ?? "[]");
 
     await executeSql(
-      "INSERT OR IGNORE INTO screenings (clientId, patientCode, age, sex, coughWeeks, fever, nightSweats, weightLoss, chestPain, fatigue, hemoptysis, tbContact, hivPositive, priorTb, riskScore, riskLevel, guidance, reasons, redFlags, urgency, followUpDays, recommendedTests, notes, syncStatus, syncedAt, createdAt, archivedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT OR IGNORE INTO screenings (clientId, patientCode, age, sex, coughWeeks, fever, nightSweats, weightLoss, chestPain, fatigue, hemoptysis, tbContact, hivPositive, priorTb, riskScore, riskLevel, detectionCategory, guidance, reasons, redFlags, triggeredRules, urgency, followUpDays, recommendedTests, notes, syncStatus, syncedAt, createdAt, archivedAt, caseStatus, testStatus, followUpAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         clientId,
         encryptedPatientCode,
@@ -340,9 +458,11 @@ export async function upsertScreeningsFromServer(rows: unknown[]) {
         Number(record.priorTb ?? 0) ? 1 : 0,
         rawScore,
         rawLevel,
+        String(record.detectionCategory ?? detectionCategoryFromLevel(rawLevel)),
         String(record.guidance ?? ""),
         reasons,
         redFlags,
+        triggeredRules,
         String(record.urgency ?? "routine"),
         Number(record.followUpDays ?? 14),
         recommendedTests,
@@ -351,6 +471,10 @@ export async function upsertScreeningsFromServer(rows: unknown[]) {
         String(record.syncedAt ?? new Date().toISOString()),
         String(record.createdAt ?? new Date().toISOString()),
         String(record.archivedAt ?? ""),
+        String(record.caseStatus ?? "screened"),
+        String(record.testStatus ?? "not_ordered"),
+        String(record.followUpAt ?? ""),
+        String(record.updatedAt ?? record.createdAt ?? new Date().toISOString()),
       ]
     );
   }
@@ -377,10 +501,12 @@ async function mapRecords(rows: Record<string, unknown>[]) {
 async function mapRecord(row: Record<string, unknown>): Promise<ScreeningRecord> {
   const reasons = parseStringArray(row.reasons, []);
   const redFlags = parseStringArray(row.redFlags, []);
+  const triggeredRules = parseDetectionRules(row.triggeredRules, reasons);
   const recommendedTests = parseStringArray(row.recommendedTests, []);
 
   const patientCode = await decryptField(String(row.patientCode ?? ""));
   const notes = await decryptField(String(row.notes ?? ""));
+  const level = String(row.riskLevel ?? "low") as ScreeningRecord["level"];
 
   return {
     id: Number(row.id),
@@ -399,10 +525,12 @@ async function mapRecord(row: Record<string, unknown>): Promise<ScreeningRecord>
     hivPositive: Number(row.hivPositive ?? 0) === 1,
     priorTb: Number(row.priorTb ?? 0) === 1,
     score: Number(row.riskScore ?? 0),
-    level: String(row.riskLevel ?? "low") as ScreeningRecord["level"],
+    level,
+    detectionCategory: parseDetectionCategory(row.detectionCategory, level),
     guidance: String(row.guidance ?? ""),
     reasons,
     redFlags,
+    triggeredRules,
     urgency: String(row.urgency ?? "routine") as ScreeningRecord["urgency"],
     followUpDays: Number(row.followUpDays ?? 14),
     recommendedTests,
@@ -411,6 +539,10 @@ async function mapRecord(row: Record<string, unknown>): Promise<ScreeningRecord>
     syncedAt: row.syncedAt ? String(row.syncedAt) : undefined,
     createdAt: String(row.createdAt ?? ""),
     archivedAt: row.archivedAt ? String(row.archivedAt) : undefined,
+    caseStatus: String(row.caseStatus ?? "screened") as ScreeningRecord["caseStatus"],
+    testStatus: String(row.testStatus ?? "not_ordered") as ScreeningRecord["testStatus"],
+    followUpAt: row.followUpAt ? String(row.followUpAt) : undefined,
+    updatedAt: row.updatedAt ? String(row.updatedAt) : undefined,
   };
 }
 
@@ -431,4 +563,87 @@ function parseStringArray(value: unknown, fallback: string[]) {
   } catch {
     return fallback;
   }
+}
+
+function parseDetectionRules(value: unknown, reasons: string[]): DetectionRule[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => normalizeDetectionRule(item))
+      .filter((item): item is DetectionRule => item !== null);
+  }
+  if (typeof value === "string" && value) {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((item) => normalizeDetectionRule(item))
+          .filter((item): item is DetectionRule => item !== null);
+      }
+    } catch {
+      // Fall back to deriving rules from legacy reason text.
+    }
+  }
+
+  return reasons.map((reason, index) => ({
+    id: `legacy-reason-${index + 1}`,
+    label: reason,
+    description: "Derived from a saved screening created before named detection rules were added.",
+  }));
+}
+
+function normalizeDetectionRule(value: unknown): DetectionRule | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const rule = value as Partial<DetectionRule>;
+  const label = String(rule.label ?? "").trim();
+  if (!label) {
+    return null;
+  }
+  return {
+    id: String(rule.id ?? label.toLowerCase().replace(/\s+/g, "-")),
+    label,
+    description: String(rule.description ?? ""),
+  };
+}
+
+function parseDetectionCategory(value: unknown, level: ScreeningRecord["level"]): DetectionCategory {
+  const category = String(value ?? "");
+  if (
+    category === "low_tb_likelihood" ||
+    category === "presumptive_tb" ||
+    category === "high_risk_presumptive_tb" ||
+    category === "urgent_review"
+  ) {
+    return category;
+  }
+  return detectionCategoryFromLevel(level);
+}
+
+function detectionCategoryFromLevel(level: string): DetectionCategory {
+  if (level === "high") {
+    return "high_risk_presumptive_tb";
+  }
+  if (level === "moderate") {
+    return "presumptive_tb";
+  }
+  return "low_tb_likelihood";
+}
+
+function createFollowUpDate(followUpDays: number, fromIso = new Date().toISOString()) {
+  const date = new Date(fromIso);
+  date.setDate(date.getDate() + followUpDays);
+  return date.toISOString();
+}
+
+function startOfTodayIso() {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  return date.toISOString();
+}
+
+function endOfTodayIso() {
+  const date = new Date();
+  date.setHours(23, 59, 59, 999);
+  return date.toISOString();
 }

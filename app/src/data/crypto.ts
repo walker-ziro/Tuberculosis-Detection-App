@@ -1,8 +1,10 @@
 import * as SecureStore from "expo-secure-store";
+import * as ExpoCrypto from "expo-crypto";
 import CryptoJS from "crypto-js";
 import { Platform } from "react-native";
 
 const KEY_NAME = "tb_dss_encryption_key";
+const ENCRYPTION_PREFIX = "v2";
 let memoryKey: string | null = null;
 
 async function getEncryptionKey() {
@@ -11,7 +13,7 @@ async function getEncryptionKey() {
     if (storedKey) {
       return storedKey;
     }
-    const nextKey = CryptoJS.lib.WordArray.random(32).toString();
+    const nextKey = await createEncryptionKey();
     setWebValue(KEY_NAME, nextKey);
     return nextKey;
   }
@@ -20,7 +22,7 @@ async function getEncryptionKey() {
   if (storedKey) {
     return storedKey;
   }
-  const nextKey = CryptoJS.lib.WordArray.random(32).toString();
+  const nextKey = await createEncryptionKey();
   await SecureStore.setItemAsync(KEY_NAME, nextKey);
   return nextKey;
 }
@@ -30,7 +32,13 @@ export async function encryptField(value: string) {
     return "";
   }
   const key = await getEncryptionKey();
-  return CryptoJS.AES.encrypt(value, key).toString();
+  const ivHex = await createRandomHex(16);
+  const encrypted = CryptoJS.AES.encrypt(value, CryptoJS.enc.Hex.parse(key), {
+    iv: CryptoJS.enc.Hex.parse(ivHex),
+    mode: CryptoJS.mode.CBC,
+    padding: CryptoJS.pad.Pkcs7,
+  });
+  return `${ENCRYPTION_PREFIX}:${ivHex}:${encrypted.ciphertext.toString(CryptoJS.enc.Base64)}`;
 }
 
 export async function decryptField(value: string) {
@@ -38,8 +46,29 @@ export async function decryptField(value: string) {
     return "";
   }
   const key = await getEncryptionKey();
-  const bytes = CryptoJS.AES.decrypt(value, key);
-  return bytes.toString(CryptoJS.enc.Utf8) || "";
+  if (value.startsWith(`${ENCRYPTION_PREFIX}:`)) {
+    const [, ivHex, ciphertext] = value.split(":");
+    if (!ivHex || !ciphertext) {
+      return "";
+    }
+    const bytes = CryptoJS.AES.decrypt(
+      { ciphertext: CryptoJS.enc.Base64.parse(ciphertext) } as CryptoJS.lib.CipherParams,
+      CryptoJS.enc.Hex.parse(key),
+      {
+        iv: CryptoJS.enc.Hex.parse(ivHex),
+        mode: CryptoJS.mode.CBC,
+        padding: CryptoJS.pad.Pkcs7,
+      }
+    );
+    return bytes.toString(CryptoJS.enc.Utf8) || "";
+  }
+
+  try {
+    const bytes = CryptoJS.AES.decrypt(value, key);
+    return bytes.toString(CryptoJS.enc.Utf8) || "";
+  } catch {
+    return "";
+  }
 }
 
 function getWebValue(key: string) {
@@ -57,4 +86,13 @@ function setWebValue(key: string, value: string) {
   } catch {
     // In private browsing or locked-down webviews, memory storage keeps the session working.
   }
+}
+
+async function createEncryptionKey() {
+  return createRandomHex(32);
+}
+
+async function createRandomHex(byteCount: number) {
+  const bytes = await ExpoCrypto.getRandomBytesAsync(byteCount);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }

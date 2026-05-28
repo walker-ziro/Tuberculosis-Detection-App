@@ -30,9 +30,11 @@ function toCsv(rows: ScreeningRecord[]) {
     "priorTb",
     "riskScore",
     "riskLevel",
+    "detectionCategory",
     "guidance",
     "reasons",
     "redFlags",
+    "triggeredRules",
     "urgency",
     "followUpDays",
     "recommendedTests",
@@ -41,6 +43,10 @@ function toCsv(rows: ScreeningRecord[]) {
     "syncedAt",
     "createdAt",
     "archivedAt",
+    "caseStatus",
+    "testStatus",
+    "followUpAt",
+    "updatedAt",
   ];
 
   const lines = rows.map((row) => {
@@ -52,6 +58,9 @@ function toCsv(rows: ScreeningRecord[]) {
         }
         if (key === "redFlags") {
           return escapeCsv((row.redFlags ?? []).join(" | "));
+        }
+        if (key === "triggeredRules") {
+          return escapeCsv((row.triggeredRules ?? []).map((rule) => rule.label).join(" | "));
         }
         if (key === "recommendedTests") {
           return escapeCsv((row.recommendedTests ?? []).join(" | "));

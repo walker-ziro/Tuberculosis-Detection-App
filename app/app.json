@@ -14,7 +14,13 @@
       "**/*"
     ],
     "plugins": [
-      "expo-background-task"
+      "expo-background-task",
+      "expo-asset",
+      "expo-secure-store",
+      "expo-sharing",
+      "expo-sqlite",
+      "expo-status-bar",
+      "expo-font"
     ]
   }
 }

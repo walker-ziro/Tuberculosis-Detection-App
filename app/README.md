@@ -1,40 +1,42 @@
-# React + TypeScript + Vite
+# Offline TB DSS Mobile App
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+This Expo/React Native application implements the project guideline: an offline-enabled Decision Support System for early tuberculosis detection in Nigerian primary healthcare settings.
 
-Currently, two official plugins are available:
+## Guideline Alignment
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **Offline-enabled DSS:** SQLite stores screenings locally and the app runs without continuous internet access.
+- **Structured symptom capture:** the screening form captures age, sex, cough duration, core symptoms, risk factors, and notes.
+- **Rule-based diagnostic logic:** the embedded risk engine classifies low, moderate, and high TB risk using symptom patterns, red flags, and exposure risks.
+- **Real-time evaluation:** users receive immediate guidance, urgency, recommended checks, and reasons for the risk class.
+- **Local data security:** patient code and notes are encrypted locally.
+- **Synchronization:** pending records can be pushed to the Node server, which supports SQLite fallback or MongoDB Atlas.
+- **Evaluation:** the Reports screen computes accuracy, sensitivity, and specificity from embedded validation cases.
+- **Usability:** a welcome screen, responsive layout, follow-up queue, and case workflow support PHC users.
 
-## React Compiler
+## Implemented Features
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Welcome/onboarding screen.
+- New screening and live triage preview.
+- Result explanation with red flags and recommended checks.
+- Case workflow: screened, referred, testing, confirmed, treatment started, closed.
+- Follow-up queue based on urgency and due dates.
+- History search/filtering.
+- Reports dashboard with high-risk rate, weekly trends, follow-up counts, and model metrics.
+- CSV export.
+- Background sync using `expo-background-task`.
+- Playwright e2e test for create, edit, report, history, and archive flows.
 
-## Expanding the ESLint configuration
+## Run
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+```bash
+npm install
+npm run web
+```
 
-```js
-export default defineConfig([
-  # Offline TB DSS (Expo)
+## Verify
 
-  This is an offline-enabled decision support system (DSS) for early tuberculosis detection built with Expo (React Native). It follows the guideline document by providing symptom capture, rule-based TB risk assessment, local storage, and basic reporting.
-
-  ## Features
-
-  - Patient symptom intake with TB risk factors.
-  - Rule-based TB risk classification (low, moderate, high).
-  - Offline storage using SQLite.
-  - Screening history and basic summary reporting.
-  - CSV export placeholder for offline data sharing.
-
-  ## Run the app
-
-  ```bash
-  npm install
-  npm run start
-  ```
-
-  Then open it in Expo Go on Android/iOS or run a simulator.
-      // other options...
+```bash
+npx tsc --noEmit
+npm run test:e2e
+npx expo install --check
+```

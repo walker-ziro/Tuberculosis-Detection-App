@@ -199,7 +199,8 @@ export default function NewScreeningScreen() {
         navigation.navigate("ScreeningResult", { recordId: newRecordId });
         resetForm();
       }
-    } catch {
+    } catch (error) {
+      console.warn("Unable to save screening record", error);
       Alert.alert("Save failed", "Unable to save this screening record.");
     } finally {
       setSaving(false);
