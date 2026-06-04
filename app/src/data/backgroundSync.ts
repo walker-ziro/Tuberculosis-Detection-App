@@ -29,6 +29,17 @@ export async function registerBackgroundSync() {
     return false;
   }
 
+  try {
+    const tasks = await TaskManager.getRegisteredTasksAsync();
+    for (const task of tasks) {
+      if (task.taskName !== BACKGROUND_SYNC_TASK) {
+        await TaskManager.unregisterTaskAsync(task.taskName);
+      }
+    }
+  } catch {
+    // Ignore errors during cleanup
+  }
+
   const isRegistered = await TaskManager.isTaskRegisteredAsync(
     BACKGROUND_SYNC_TASK
   );

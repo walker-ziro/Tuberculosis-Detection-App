@@ -51,16 +51,20 @@ export async function decryptField(value: string) {
     if (!ivHex || !ciphertext) {
       return "";
     }
-    const bytes = CryptoJS.AES.decrypt(
-      { ciphertext: CryptoJS.enc.Base64.parse(ciphertext) } as CryptoJS.lib.CipherParams,
-      CryptoJS.enc.Hex.parse(key),
-      {
-        iv: CryptoJS.enc.Hex.parse(ivHex),
-        mode: CryptoJS.mode.CBC,
-        padding: CryptoJS.pad.Pkcs7,
-      }
-    );
-    return bytes.toString(CryptoJS.enc.Utf8) || "";
+    try {
+      const bytes = CryptoJS.AES.decrypt(
+        { ciphertext: CryptoJS.enc.Base64.parse(ciphertext) } as CryptoJS.lib.CipherParams,
+        CryptoJS.enc.Hex.parse(key),
+        {
+          iv: CryptoJS.enc.Hex.parse(ivHex),
+          mode: CryptoJS.mode.CBC,
+          padding: CryptoJS.pad.Pkcs7,
+        }
+      );
+      return bytes.toString(CryptoJS.enc.Utf8) || "";
+    } catch {
+      return "";
+    }
   }
 
   try {
