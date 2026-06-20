@@ -1,17 +1,29 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { RootStackParamList } from "../navigation/types";
 import { colors } from "../theme/colors";
-import { archiveScreening, getScreeningById, updateCaseWorkflow } from "../data/db";
+import {
+  archiveScreening,
+  getScreeningById,
+  updateCaseWorkflow,
+} from "../data/db";
 import { CaseStatus, ScreeningRecord, TestStatus } from "../data/types";
 import { requestAutoSync } from "../data/sync";
 import SectionCard from "../components/SectionCard";
 import RiskBadge from "../components/RiskBadge";
 import ActionButton from "../components/ActionButton";
+import { exportReferralSummary } from "../data/reports";
 import { formatDateTime } from "../utils/format";
 
 type Props = NativeStackScreenProps<RootStackParamList, "ScreeningResult">;
@@ -19,6 +31,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "ScreeningResult">;
 export default function ScreeningResultScreen({ navigation, route }: Props) {
   const [record, setRecord] = useState<ScreeningRecord | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [sharingReferral, setSharingReferral] = useState(false);
 
   useEffect(() => {
     getScreeningById(route.params.recordId).then(setRecord);
@@ -44,7 +57,7 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
       return () => {
         active = false;
       };
-    }, [route.params.recordId])
+    }, [route.params.recordId]),
   );
 
   useEffect(() => {
@@ -57,11 +70,19 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
     setRecord(nextRecord);
   };
 
-  const handleWorkflowUpdate = async (caseStatus: CaseStatus, testStatus: TestStatus) => {
+  const handleWorkflowUpdate = async (
+    caseStatus: CaseStatus,
+    testStatus: TestStatus,
+  ) => {
     if (!record) {
       return;
     }
-    await updateCaseWorkflow(route.params.recordId, caseStatus, testStatus, record.followUpAt);
+    await updateCaseWorkflow(
+      route.params.recordId,
+      caseStatus,
+      testStatus,
+      record.followUpAt,
+    );
     requestAutoSync();
     await refreshRecord();
   };
@@ -70,6 +91,21 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
     await archiveScreening(route.params.recordId);
     requestAutoSync();
     navigation.goBack();
+  };
+
+  const handleShareReferral = async () => {
+    if (!record) {
+      return;
+    }
+    try {
+      setSharingReferral(true);
+      const uri = await exportReferralSummary(record);
+      Alert.alert("Referral summary ready", `Saved to ${uri}`);
+    } catch {
+      Alert.alert("Export failed", "Unable to create the referral summary.");
+    } finally {
+      setSharingReferral(false);
+    }
   };
 
   if (!record) {
@@ -86,9 +122,15 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
       <View style={styles.hero}>
         <View style={styles.heroCopy}>
           <Text style={styles.eyebrow}>TB detection result</Text>
-          <Text style={styles.title}>{formatDetectionCategory(record.detectionCategory)}</Text>
-          <Text style={styles.subtitle}>Screened {formatDateTime(record.createdAt)}</Text>
-          <Text style={styles.modelText}>TB Detection Rule Engine v2.0 · Score {record.score}</Text>
+          <Text style={styles.title}>
+            {formatDetectionCategory(record.detectionCategory)}
+          </Text>
+          <Text style={styles.subtitle}>
+            Screened {formatDateTime(record.createdAt)}
+          </Text>
+          <Text style={styles.modelText}>
+            {record.ruleVersion} · Score {record.score}
+          </Text>
         </View>
         <RiskBadge level={record.level} />
       </View>
@@ -97,20 +139,45 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
         <Text style={styles.bodyText}>{record.guidance}</Text>
         <View style={styles.urgencyPill}>
           <Ionicons name="calendar-outline" size={16} color={colors.primary} />
-          <Text style={styles.urgencyText}>{formatUrgency(record.urgency, record.followUpDays)}</Text>
+          <Text style={styles.urgencyText}>
+            {formatUrgency(record.urgency, record.followUpDays)}
+          </Text>
+        </View>
+        <View style={styles.actionsInline}>
+          <ActionButton
+            label={
+              sharingReferral ? "Preparing summary" : "Share referral summary"
+            }
+            icon="share-outline"
+            onPress={handleShareReferral}
+            loading={sharingReferral}
+            variant="secondary"
+            style={styles.inlineButton}
+          />
         </View>
       </SectionCard>
 
       <SectionCard title="Detection Logic" eyebrow="Triggered rules">
-        <Text style={styles.bodyText}>{getDetectionSummary(record.detectionCategory)}</Text>
+        <Text style={styles.bodyText}>
+          {getDetectionSummary(record.detectionCategory)}
+        </Text>
         <View style={styles.ruleList}>
           {record.triggeredRules.map((rule) => (
             <View key={rule.id} style={styles.ruleItem}>
               <View style={styles.ruleIcon}>
-                <Ionicons name="git-branch-outline" size={16} color={colors.primary} />
+                <Ionicons
+                  name="git-branch-outline"
+                  size={16}
+                  color={colors.primary}
+                />
               </View>
               <View style={styles.ruleCopy}>
-                <Text style={styles.ruleTitle}>{rule.label}</Text>
+                <Text style={styles.ruleTitle}>
+                  {rule.label}
+                  {typeof rule.weight === "number"
+                    ? ` · ${rule.weight >= 0 ? "+" : ""}${rule.weight}`
+                    : ""}
+                </Text>
                 <Text style={styles.ruleText}>{rule.description}</Text>
               </View>
             </View>
@@ -120,11 +187,19 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
 
       <SectionCard title="Case Workflow" eyebrow="Follow-up">
         <View style={styles.workflowGrid}>
-          <SummaryItem label="Case status" value={formatStatus(record.caseStatus)} />
-          <SummaryItem label="Test status" value={formatStatus(record.testStatus)} />
+          <SummaryItem
+            label="Case status"
+            value={formatStatus(record.caseStatus)}
+          />
+          <SummaryItem
+            label="Test status"
+            value={formatStatus(record.testStatus)}
+          />
           <SummaryItem
             label="Follow-up"
-            value={record.followUpAt ? formatDateTime(record.followUpAt) : "Not set"}
+            value={
+              record.followUpAt ? formatDateTime(record.followUpAt) : "Not set"
+            }
           />
         </View>
         <View style={styles.workflowActions}>
@@ -146,20 +221,33 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
             label="Confirm TB"
             icon="checkmark-circle-outline"
             onPress={() => handleWorkflowUpdate("confirmed", "positive")}
-            variant={record.caseStatus === "confirmed" ? "primary" : "secondary"}
+            variant={
+              record.caseStatus === "confirmed" ? "primary" : "secondary"
+            }
             style={styles.workflowButton}
           />
           <ActionButton
             label="Start treatment"
             icon="medkit-outline"
-            onPress={() => handleWorkflowUpdate("treatment_started", "positive")}
-            variant={record.caseStatus === "treatment_started" ? "primary" : "secondary"}
+            onPress={() =>
+              handleWorkflowUpdate("treatment_started", "positive")
+            }
+            variant={
+              record.caseStatus === "treatment_started"
+                ? "primary"
+                : "secondary"
+            }
             style={styles.workflowButton}
           />
           <ActionButton
             label="Close"
             icon="folder-outline"
-            onPress={() => handleWorkflowUpdate("closed", closedTestStatus(record.testStatus))}
+            onPress={() =>
+              handleWorkflowUpdate(
+                "closed",
+                closedTestStatus(record.testStatus),
+              )
+            }
             variant="secondary"
             style={styles.workflowButton}
           />
@@ -170,7 +258,11 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
         <SectionCard title="Red Flags" eyebrow="Urgent signals">
           {record.redFlags.map((flag) => (
             <View key={flag} style={styles.redFlagRow}>
-              <Ionicons name="warning-outline" size={18} color={colors.danger} />
+              <Ionicons
+                name="warning-outline"
+                size={18}
+                color={colors.danger}
+              />
               <Text style={styles.redFlagText}>{flag}</Text>
             </View>
           ))}
@@ -181,8 +273,27 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
         <SectionCard title="Recommended Checks" eyebrow="Clinical response">
           {record.recommendedTests.map((test) => (
             <View key={test} style={styles.reasonRow}>
-              <Ionicons name="medkit-outline" size={18} color={colors.primary} />
+              <Ionicons
+                name="medkit-outline"
+                size={18}
+                color={colors.primary}
+              />
               <Text style={styles.reasonText}>{test}</Text>
+            </View>
+          ))}
+        </SectionCard>
+      ) : null}
+
+      {record.infectionControlAdvice.length > 0 ? (
+        <SectionCard title="Infection Control" eyebrow="Safety advice">
+          {record.infectionControlAdvice.map((advice) => (
+            <View key={advice} style={styles.reasonRow}>
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={18}
+                color={colors.primary}
+              />
+              <Text style={styles.reasonText}>{advice}</Text>
             </View>
           ))}
         </SectionCard>
@@ -192,7 +303,11 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
         {record.reasons && record.reasons.length > 0 ? (
           record.reasons.map((reason) => (
             <View key={reason} style={styles.reasonRow}>
-              <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={18}
+                color={colors.primary}
+              />
               <Text style={styles.reasonText}>{reason}</Text>
             </View>
           ))
@@ -203,7 +318,10 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
 
       <SectionCard title="Patient Summary" eyebrow="Record">
         <View style={styles.summaryGrid}>
-          <SummaryItem label="Patient code" value={record.patientCode || "N/A"} />
+          <SummaryItem
+            label="Patient code"
+            value={record.patientCode || "N/A"}
+          />
           <SummaryItem label="Age" value={`${record.age}`} />
           <SummaryItem label="Sex" value={record.sex} />
           <SummaryItem label="Cough" value={`${record.coughWeeks} weeks`} />
@@ -213,9 +331,57 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
           <SummaryItem label="Chest pain" value={yesNo(record.chestPain)} />
           <SummaryItem label="Fatigue" value={yesNo(record.fatigue)} />
           <SummaryItem label="Hemoptysis" value={yesNo(record.hemoptysis)} />
+          <SummaryItem label="Sputum" value={yesNo(record.sputumProduction)} />
+          <SummaryItem
+            label="Appetite loss"
+            value={yesNo(record.appetiteLoss)}
+          />
+          <SummaryItem
+            label="Shortness of breath"
+            value={yesNo(record.shortnessOfBreath)}
+          />
+          <SummaryItem
+            label="Swollen lymph nodes"
+            value={yesNo(record.swollenLymphNodes)}
+          />
           <SummaryItem label="TB contact" value={yesNo(record.tbContact)} />
+          <SummaryItem
+            label="Household contact"
+            value={yesNo(record.householdTbContact)}
+          />
           <SummaryItem label="HIV positive" value={yesNo(record.hivPositive)} />
+          <SummaryItem label="Diabetes" value={yesNo(record.diabetes)} />
+          <SummaryItem label="Smoking" value={yesNo(record.smokingHistory)} />
+          <SummaryItem
+            label="Malnutrition"
+            value={yesNo(record.malnutrition)}
+          />
+          <SummaryItem label="Pregnancy" value={yesNo(record.pregnancy)} />
+          <SummaryItem
+            label="Crowded exposure"
+            value={yesNo(record.crowdedExposure)}
+          />
+          <SummaryItem
+            label="Health worker exposure"
+            value={yesNo(record.healthcareWorkerExposure)}
+          />
           <SummaryItem label="Prior TB" value={yesNo(record.priorTb)} />
+          <SummaryItem
+            label="Failed prior treatment"
+            value={yesNo(record.failedPriorTreatment)}
+          />
+          <SummaryItem
+            label="GeneXpert"
+            value={yesNo(record.geneXpertAvailable)}
+          />
+          <SummaryItem
+            label="Sputum smear"
+            value={yesNo(record.sputumSmearAvailable)}
+          />
+          <SummaryItem
+            label="Chest X-ray"
+            value={yesNo(record.chestXrayAvailable)}
+          />
           <SummaryItem label="Sync" value={record.syncStatus} />
         </View>
         {record.notes ? (
@@ -230,10 +396,18 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
         <ActionButton
           label="Edit"
           icon="create-outline"
-          onPress={() => navigation.navigate("EditScreening", { recordId: route.params.recordId })}
+          onPress={() =>
+            navigation.navigate("EditScreening", {
+              recordId: route.params.recordId,
+            })
+          }
           variant="secondary"
         />
-        <ActionButton label="Done" icon="checkmark-outline" onPress={() => navigation.goBack()} />
+        <ActionButton
+          label="Done"
+          icon="checkmark-outline"
+          onPress={() => navigation.goBack()}
+        />
         <ActionButton
           label="Archive"
           icon="archive-outline"
@@ -245,7 +419,8 @@ export default function ScreeningResultScreen({ navigation, route }: Props) {
       {confirmArchive ? (
         <SectionCard title="Archive this screening?" eyebrow="Confirm">
           <Text style={styles.bodyText}>
-            This removes the record from active history and reports, but keeps it stored locally.
+            This removes the record from active history and reports, but keeps
+            it stored locally.
           </Text>
           <View style={styles.confirmActions}>
             <ActionButton
@@ -282,7 +457,10 @@ function yesNo(value: boolean) {
   return value ? "Yes" : "No";
 }
 
-function formatUrgency(urgency: ScreeningRecord["urgency"], followUpDays: number) {
+function formatUrgency(
+  urgency: ScreeningRecord["urgency"],
+  followUpDays: number,
+) {
   if (urgency === "urgent") {
     return "Review today";
   }
@@ -306,7 +484,9 @@ function closedTestStatus(status: TestStatus): TestStatus {
   return "negative";
 }
 
-function formatDetectionCategory(category: ScreeningRecord["detectionCategory"]) {
+function formatDetectionCategory(
+  category: ScreeningRecord["detectionCategory"],
+) {
   if (category === "urgent_review") {
     return "Urgent TB Review";
   }
@@ -524,10 +704,16 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     marginBottom: 6,
   },
+  actionsInline: {
+    marginTop: 14,
+  },
+  inlineButton: {
+    alignSelf: "stretch",
+  },
   actions: {
     gap: 10,
-    marginTop: 2,
-    marginBottom: 8,
+    marginTop: 4,
+    marginBottom: 24,
   },
   confirmActions: {
     flexDirection: "row",

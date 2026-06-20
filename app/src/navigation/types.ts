@@ -11,5 +11,6 @@ export type TabsParamList = {
   Screening: undefined;
   History: undefined;
   Reports: undefined;
+  Settings: undefined;
   About: undefined;
 };

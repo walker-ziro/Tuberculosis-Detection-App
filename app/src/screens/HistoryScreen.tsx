@@ -26,7 +26,8 @@ type RiskFilter = "all" | RiskLevel;
 const filters: RiskFilter[] = ["all", "high", "moderate", "low"];
 
 export default function HistoryScreen() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [records, setRecords] = useState<ScreeningRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -34,17 +35,22 @@ export default function HistoryScreen() {
 
   const loadRecords = useCallback(() => {
     setLoading(true);
+    // Load local records immediately so the list is never blocked by sync.
+    listScreenings(100)
+      .then(setRecords)
+      .finally(() => setLoading(false));
+    // Sync in the background; refresh the list when it completes.
     requestAutoSync()
       .catch(() => undefined)
       .then(() => listScreenings(100))
       .then(setRecords)
-      .finally(() => setLoading(false));
+      .catch(() => undefined);
   }, []);
 
   useFocusEffect(
     useCallback(() => {
       loadRecords();
-    }, [loadRecords])
+    }, [loadRecords]),
   );
 
   const filteredRecords = useMemo(() => {
@@ -95,7 +101,9 @@ export default function HistoryScreen() {
                 onPress={() => setFilter(item)}
                 style={[styles.filterChip, active && styles.filterChipActive]}
               >
-                <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                <Text
+                  style={[styles.filterText, active && styles.filterTextActive]}
+                >
                   {item === "all" ? "All" : formatRiskLabel(item)}
                 </Text>
               </Pressable>
@@ -108,13 +116,17 @@ export default function HistoryScreen() {
         <View style={styles.emptyState}>
           <Ionicons name="clipboard-outline" size={36} color={colors.primary} />
           <Text style={styles.emptyTitle}>No screenings yet</Text>
-          <Text style={styles.emptyText}>Create a new screening to start the offline case list.</Text>
+          <Text style={styles.emptyText}>
+            Create a new screening to start the offline case list.
+          </Text>
         </View>
       ) : filteredRecords.length === 0 ? (
         <View style={styles.emptyState}>
           <Ionicons name="search-outline" size={36} color={colors.primary} />
           <Text style={styles.emptyTitle}>No matching records</Text>
-          <Text style={styles.emptyText}>Adjust the search text or risk filter.</Text>
+          <Text style={styles.emptyText}>
+            Adjust the search text or risk filter.
+          </Text>
         </View>
       ) : (
         <FlatList
@@ -124,22 +136,38 @@ export default function HistoryScreen() {
           contentContainerStyle={styles.list}
           renderItem={({ item }) => (
             <Pressable
-              style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-              onPress={() => navigation.navigate("ScreeningResult", { recordId: item.id })}
+              style={({ pressed }) => [
+                styles.card,
+                pressed && styles.cardPressed,
+              ]}
+              onPress={() =>
+                navigation.navigate("ScreeningResult", { recordId: item.id })
+              }
             >
               <View style={styles.cardHeader}>
                 <View style={styles.cardTitleGroup}>
                   <Text style={styles.cardTitle} numberOfLines={1}>
                     {item.patientCode ? item.patientCode : "Uncoded patient"}
                   </Text>
-                  <Text style={styles.cardSubtitle}>{formatDate(item.createdAt)}</Text>
+                  <Text style={styles.cardSubtitle}>
+                    {formatDate(item.createdAt)}
+                  </Text>
                 </View>
                 <RiskBadge level={item.level} compact />
               </View>
               <View style={styles.cardMeta}>
-                <MetaItem icon="speedometer-outline" label={`Score ${item.score}`} />
-                <MetaItem icon="cloud-upload-outline" label={formatSync(item.syncStatus)} />
-                <MetaItem icon="person-outline" label={`${item.age} yrs, ${item.sex}`} />
+                <MetaItem
+                  icon="speedometer-outline"
+                  label={`Score ${item.score}`}
+                />
+                <MetaItem
+                  icon="cloud-upload-outline"
+                  label={formatSync(item.syncStatus)}
+                />
+                <MetaItem
+                  icon="person-outline"
+                  label={`${item.age} yrs, ${item.sex}`}
+                />
               </View>
             </Pressable>
           )}
@@ -149,7 +177,13 @@ export default function HistoryScreen() {
   );
 }
 
-function MetaItem({ icon, label }: { icon: React.ComponentProps<typeof Ionicons>["name"]; label: string }) {
+function MetaItem({
+  icon,
+  label,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  label: string;
+}) {
   return (
     <View style={styles.metaItem}>
       <Ionicons name={icon} size={15} color={colors.muted} />

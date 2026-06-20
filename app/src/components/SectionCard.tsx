@@ -9,7 +9,12 @@ type SectionCardProps = {
   children: React.ReactNode;
 };
 
-export default function SectionCard({ title, eyebrow, trailing, children }: SectionCardProps) {
+export default function SectionCard({
+  title,
+  eyebrow,
+  trailing,
+  children,
+}: SectionCardProps) {
   return (
     <View style={styles.card}>
       <View style={styles.header}>
@@ -27,16 +32,16 @@ export default function SectionCard({ title, eyebrow, trailing, children }: Sect
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.card,
-    borderRadius: 8,
-    padding: 16,
+    borderRadius: 18,
+    padding: 18,
     marginBottom: 16,
     borderWidth: 1,
     borderColor: colors.border,
     shadowColor: colors.shadow,
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 2,
+    shadowOpacity: 0.07,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 3,
   },
   header: {
     flexDirection: "row",

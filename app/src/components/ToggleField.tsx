@@ -8,7 +8,11 @@ type ToggleFieldProps = {
   onChange: (value: boolean) => void;
 };
 
-export default function ToggleField({ label, value, onChange }: ToggleFieldProps) {
+export default function ToggleField({
+  label,
+  value,
+  onChange,
+}: ToggleFieldProps) {
   return (
     <View style={[styles.row, value && styles.rowActive]}>
       <Text style={styles.label}>{label}</Text>
@@ -30,8 +34,8 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 10,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 8,
+    paddingVertical: 12,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.background,

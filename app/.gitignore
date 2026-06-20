@@ -41,6 +41,7 @@ db/migrations/*.sql
 # Build outputs
 dist/
 build/
+builds/
 # Test coverage
 coverage/
 .nyc_output/

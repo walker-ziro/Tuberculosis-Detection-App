@@ -24,7 +24,12 @@ import ToggleField from "../components/ToggleField";
 import ActionButton from "../components/ActionButton";
 import RiskBadge from "../components/RiskBadge";
 import ScreenShell from "../components/ScreenShell";
-import { RiskAssessment, ScreeningInput, ScreeningRecord, Sex } from "../data/types";
+import {
+  RiskAssessment,
+  ScreeningInput,
+  ScreeningRecord,
+  Sex,
+} from "../data/types";
 import { assessTbRisk } from "../data/risk";
 import { getScreeningById, insertScreening, updateScreening } from "../data/db";
 import { requestAutoSync } from "../data/sync";
@@ -36,10 +41,13 @@ const sexOptions: { label: string; value: Sex }[] = [
 ];
 
 export default function NewScreeningScreen() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute();
   const recordId =
-    "params" in route && route.params && typeof (route.params as { recordId?: unknown }).recordId === "number"
+    "params" in route &&
+    route.params &&
+    typeof (route.params as { recordId?: unknown }).recordId === "number"
       ? (route.params as { recordId: number }).recordId
       : null;
   const isEditing = recordId !== null;
@@ -56,9 +64,25 @@ export default function NewScreeningScreen() {
   const [chestPain, setChestPain] = useState(false);
   const [fatigue, setFatigue] = useState(false);
   const [hemoptysis, setHemoptysis] = useState(false);
+  const [sputumProduction, setSputumProduction] = useState(false);
+  const [appetiteLoss, setAppetiteLoss] = useState(false);
+  const [shortnessOfBreath, setShortnessOfBreath] = useState(false);
+  const [swollenLymphNodes, setSwollenLymphNodes] = useState(false);
   const [tbContact, setTbContact] = useState(false);
+  const [householdTbContact, setHouseholdTbContact] = useState(false);
   const [hivPositive, setHivPositive] = useState(false);
+  const [diabetes, setDiabetes] = useState(false);
+  const [smokingHistory, setSmokingHistory] = useState(false);
+  const [malnutrition, setMalnutrition] = useState(false);
+  const [pregnancy, setPregnancy] = useState(false);
+  const [crowdedExposure, setCrowdedExposure] = useState(false);
+  const [healthcareWorkerExposure, setHealthcareWorkerExposure] =
+    useState(false);
   const [priorTb, setPriorTb] = useState(false);
+  const [failedPriorTreatment, setFailedPriorTreatment] = useState(false);
+  const [geneXpertAvailable, setGeneXpertAvailable] = useState(false);
+  const [sputumSmearAvailable, setSputumSmearAvailable] = useState(false);
+  const [chestXrayAvailable, setChestXrayAvailable] = useState(false);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [loadingRecord, setLoadingRecord] = useState(isEditing);
@@ -74,9 +98,24 @@ export default function NewScreeningScreen() {
     setChestPain(record.chestPain);
     setFatigue(record.fatigue);
     setHemoptysis(record.hemoptysis);
+    setSputumProduction(record.sputumProduction);
+    setAppetiteLoss(record.appetiteLoss);
+    setShortnessOfBreath(record.shortnessOfBreath);
+    setSwollenLymphNodes(record.swollenLymphNodes);
     setTbContact(record.tbContact);
+    setHouseholdTbContact(record.householdTbContact);
     setHivPositive(record.hivPositive);
+    setDiabetes(record.diabetes);
+    setSmokingHistory(record.smokingHistory);
+    setMalnutrition(record.malnutrition);
+    setPregnancy(record.pregnancy);
+    setCrowdedExposure(record.crowdedExposure);
+    setHealthcareWorkerExposure(record.healthcareWorkerExposure);
     setPriorTb(record.priorTb);
+    setFailedPriorTreatment(record.failedPriorTreatment);
+    setGeneXpertAvailable(record.geneXpertAvailable);
+    setSputumSmearAvailable(record.sputumSmearAvailable);
+    setChestXrayAvailable(record.chestXrayAvailable);
     setNotes(record.notes);
   }, []);
 
@@ -94,7 +133,10 @@ export default function NewScreeningScreen() {
           return;
         }
         if (!record) {
-          Alert.alert("Record not found", "This screening could not be loaded.");
+          Alert.alert(
+            "Record not found",
+            "This screening could not be loaded.",
+          );
           navigation.goBack();
           return;
         }
@@ -119,36 +161,72 @@ export default function NewScreeningScreen() {
       patientCode: patientCode.trim(),
       age: Number.isFinite(ageValue) && ageValue > 0 ? ageValue : 0,
       sex,
-      coughWeeks: Number.isFinite(coughWeeksValue) && coughWeeksValue > 0 ? coughWeeksValue : 0,
+      coughWeeks:
+        Number.isFinite(coughWeeksValue) && coughWeeksValue > 0
+          ? coughWeeksValue
+          : 0,
       fever,
       nightSweats,
       weightLoss,
       chestPain,
       fatigue,
       hemoptysis,
+      sputumProduction,
+      appetiteLoss,
+      shortnessOfBreath,
+      swollenLymphNodes,
       tbContact,
+      householdTbContact,
       hivPositive,
+      diabetes,
+      smokingHistory,
+      malnutrition,
+      pregnancy,
+      crowdedExposure,
+      healthcareWorkerExposure,
       priorTb,
+      failedPriorTreatment,
+      geneXpertAvailable,
+      sputumSmearAvailable,
+      chestXrayAvailable,
       notes: notes.trim(),
     };
   }, [
     age,
     chestPain,
     coughWeeks,
+    appetiteLoss,
+    chestXrayAvailable,
+    crowdedExposure,
+    diabetes,
+    failedPriorTreatment,
     fatigue,
     fever,
+    geneXpertAvailable,
+    healthcareWorkerExposure,
     hemoptysis,
     hivPositive,
+    householdTbContact,
+    malnutrition,
     nightSweats,
     notes,
     patientCode,
+    pregnancy,
     priorTb,
     sex,
+    shortnessOfBreath,
+    smokingHistory,
+    sputumProduction,
+    sputumSmearAvailable,
+    swollenLymphNodes,
     tbContact,
     weightLoss,
   ]);
 
-  const draftAssessment = useMemo<RiskAssessment>(() => assessTbRisk(draftInput), [draftInput]);
+  const draftAssessment = useMemo<RiskAssessment>(
+    () => assessTbRisk(draftInput),
+    [draftInput],
+  );
   const hasClinicalInput =
     draftInput.coughWeeks > 0 ||
     fever ||
@@ -157,9 +235,21 @@ export default function NewScreeningScreen() {
     chestPain ||
     fatigue ||
     hemoptysis ||
+    sputumProduction ||
+    appetiteLoss ||
+    shortnessOfBreath ||
+    swollenLymphNodes ||
     tbContact ||
+    householdTbContact ||
     hivPositive ||
-    priorTb;
+    diabetes ||
+    smokingHistory ||
+    malnutrition ||
+    pregnancy ||
+    crowdedExposure ||
+    healthcareWorkerExposure ||
+    priorTb ||
+    failedPriorTreatment;
 
   const resetForm = () => {
     setPatientCode("");
@@ -172,9 +262,24 @@ export default function NewScreeningScreen() {
     setChestPain(false);
     setFatigue(false);
     setHemoptysis(false);
+    setSputumProduction(false);
+    setAppetiteLoss(false);
+    setShortnessOfBreath(false);
+    setSwollenLymphNodes(false);
     setTbContact(false);
+    setHouseholdTbContact(false);
     setHivPositive(false);
+    setDiabetes(false);
+    setSmokingHistory(false);
+    setMalnutrition(false);
+    setPregnancy(false);
+    setCrowdedExposure(false);
+    setHealthcareWorkerExposure(false);
     setPriorTb(false);
+    setFailedPriorTreatment(false);
+    setGeneXpertAvailable(false);
+    setSputumSmearAvailable(false);
+    setChestXrayAvailable(false);
     setNotes("");
   };
 
@@ -237,10 +342,15 @@ export default function NewScreeningScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.content}
         >
-          <View style={[styles.responsiveRow, isWide && styles.responsiveRowWide]}>
+          <View
+            style={[styles.responsiveRow, isWide && styles.responsiveRowWide]}
+          >
             <View style={styles.mainColumn}>
               <SectionCard title="Patient Details" eyebrow="Step 1">
-                <FormRow label="Patient code" helper="Optional clinic identifier.">
+                <FormRow
+                  label="Patient code"
+                  helper="Optional clinic identifier."
+                >
                   <TextInput
                     value={patientCode}
                     onChangeText={setPatientCode}
@@ -250,7 +360,9 @@ export default function NewScreeningScreen() {
                     style={styles.input}
                   />
                 </FormRow>
-                <View style={[styles.twoColumn, isWide && styles.twoColumnWide]}>
+                <View
+                  style={[styles.twoColumn, isWide && styles.twoColumnWide]}
+                >
                   <View style={styles.fieldColumn}>
                     <FormRow label="Age">
                       <TextInput
@@ -306,18 +418,50 @@ export default function NewScreeningScreen() {
                   />
                 </FormRow>
                 <ToggleField label="Fever" value={fever} onChange={setFever} />
-                <ToggleField label="Night sweats" value={nightSweats} onChange={setNightSweats} />
+                <ToggleField
+                  label="Night sweats"
+                  value={nightSweats}
+                  onChange={setNightSweats}
+                />
                 <ToggleField
                   label="Unexplained weight loss"
                   value={weightLoss}
                   onChange={setWeightLoss}
                 />
-                <ToggleField label="Chest pain" value={chestPain} onChange={setChestPain} />
-                <ToggleField label="Fatigue" value={fatigue} onChange={setFatigue} />
+                <ToggleField
+                  label="Chest pain"
+                  value={chestPain}
+                  onChange={setChestPain}
+                />
+                <ToggleField
+                  label="Fatigue"
+                  value={fatigue}
+                  onChange={setFatigue}
+                />
                 <ToggleField
                   label="Hemoptysis (coughing blood)"
                   value={hemoptysis}
                   onChange={setHemoptysis}
+                />
+                <ToggleField
+                  label="Sputum production"
+                  value={sputumProduction}
+                  onChange={setSputumProduction}
+                />
+                <ToggleField
+                  label="Loss of appetite"
+                  value={appetiteLoss}
+                  onChange={setAppetiteLoss}
+                />
+                <ToggleField
+                  label="Shortness of breath"
+                  value={shortnessOfBreath}
+                  onChange={setShortnessOfBreath}
+                />
+                <ToggleField
+                  label="Swollen lymph nodes"
+                  value={swollenLymphNodes}
+                  onChange={setSwollenLymphNodes}
                 />
               </SectionCard>
             </View>
@@ -329,16 +473,88 @@ export default function NewScreeningScreen() {
                   value={tbContact}
                   onChange={setTbContact}
                 />
-                <ToggleField label="HIV positive" value={hivPositive} onChange={setHivPositive} />
-                <ToggleField label="Prior TB history" value={priorTb} onChange={setPriorTb} />
+                <ToggleField
+                  label="Household TB contact"
+                  value={householdTbContact}
+                  onChange={setHouseholdTbContact}
+                />
+                <ToggleField
+                  label="HIV positive"
+                  value={hivPositive}
+                  onChange={setHivPositive}
+                />
+                <ToggleField
+                  label="Diabetes"
+                  value={diabetes}
+                  onChange={setDiabetes}
+                />
+                <ToggleField
+                  label="Smoking history"
+                  value={smokingHistory}
+                  onChange={setSmokingHistory}
+                />
+                <ToggleField
+                  label="Malnutrition or low BMI"
+                  value={malnutrition}
+                  onChange={setMalnutrition}
+                />
+                <ToggleField
+                  label="Pregnancy"
+                  value={pregnancy}
+                  onChange={setPregnancy}
+                />
+                <ToggleField
+                  label="Prison, mining, shelter, or crowded exposure"
+                  value={crowdedExposure}
+                  onChange={setCrowdedExposure}
+                />
+                <ToggleField
+                  label="Healthcare worker exposure"
+                  value={healthcareWorkerExposure}
+                  onChange={setHealthcareWorkerExposure}
+                />
+                <ToggleField
+                  label="Prior TB history"
+                  value={priorTb}
+                  onChange={setPriorTb}
+                />
+                <ToggleField
+                  label="Failed/interrupted prior TB treatment"
+                  value={failedPriorTreatment}
+                  onChange={setFailedPriorTreatment}
+                />
+              </SectionCard>
+
+              <SectionCard title="Confirmatory Test Access" eyebrow="Step 4">
+                <ToggleField
+                  label="GeneXpert available"
+                  value={geneXpertAvailable}
+                  onChange={setGeneXpertAvailable}
+                />
+                <ToggleField
+                  label="Sputum smear microscopy available"
+                  value={sputumSmearAvailable}
+                  onChange={setSputumSmearAvailable}
+                />
+                <ToggleField
+                  label="Chest X-ray available"
+                  value={chestXrayAvailable}
+                  onChange={setChestXrayAvailable}
+                />
               </SectionCard>
 
               <SectionCard
                 title="Live Triage"
                 eyebrow="Preview"
-                trailing={hasClinicalInput ? <RiskBadge level={draftAssessment.level} compact /> : null}
+                trailing={
+                  hasClinicalInput ? (
+                    <RiskBadge level={draftAssessment.level} compact />
+                  ) : null
+                }
               >
-                <Text style={styles.previewScore}>Score {draftAssessment.score}</Text>
+                <Text style={styles.previewScore}>
+                  Score {draftAssessment.score}
+                </Text>
                 <Text style={styles.previewText}>
                   {hasClinicalInput
                     ? draftAssessment.guidance
@@ -347,7 +563,9 @@ export default function NewScreeningScreen() {
                 {draftAssessment.redFlags.length > 0 ? (
                   <View style={styles.previewAlert}>
                     <Text style={styles.previewAlertTitle}>Red flag</Text>
-                    <Text style={styles.previewAlertText}>{draftAssessment.redFlags[0]}</Text>
+                    <Text style={styles.previewAlertText}>
+                      {draftAssessment.redFlags[0]}
+                    </Text>
                   </View>
                 ) : null}
                 {draftAssessment.recommendedTests.length > 0 ? (
@@ -372,7 +590,13 @@ export default function NewScreeningScreen() {
 
               <View style={styles.actions}>
                 <ActionButton
-                  label={saving ? "Saving" : isEditing ? "Save changes" : "Evaluate TB risk"}
+                  label={
+                    saving
+                      ? "Saving"
+                      : isEditing
+                        ? "Save changes"
+                        : "Evaluate TB risk"
+                  }
                   icon="checkmark-circle-outline"
                   onPress={handleSubmit}
                   loading={saving}

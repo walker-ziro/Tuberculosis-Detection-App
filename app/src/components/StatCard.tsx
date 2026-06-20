@@ -15,10 +15,17 @@ const toneColors: Record<NonNullable<StatCardProps["tone"]>, string> = {
   low: colors.success,
 };
 
-export default function StatCard({ label, value, tone = "neutral" }: StatCardProps) {
+export default function StatCard({
+  label,
+  value,
+  tone = "neutral",
+}: StatCardProps) {
   return (
     <View style={[styles.card, { borderTopColor: toneColors[tone] }]}>
-      <Text style={[styles.value, { color: toneColors[tone] }]} numberOfLines={1}>
+      <Text
+        style={[styles.value, { color: toneColors[tone] }]}
+        numberOfLines={1}
+      >
         {value}
       </Text>
       <Text style={styles.label}>{label}</Text>
@@ -30,13 +37,18 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     backgroundColor: colors.card,
-    borderRadius: 8,
+    borderRadius: 18,
     padding: 16,
     borderWidth: 1,
     borderColor: colors.border,
     borderTopWidth: 4,
     alignItems: "center",
-    minHeight: 108,
+    minHeight: 112,
+    shadowColor: colors.shadow,
+    shadowOpacity: 0.05,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
     justifyContent: "center",
   },
   value: {

@@ -4,9 +4,17 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 
 import { colors } from "../theme/colors";
-import { getScreeningSummary, getScreeningTrends, listDueFollowUps } from "../data/db";
+import {
+  getScreeningSummary,
+  getScreeningTrends,
+  listDueFollowUps,
+} from "../data/db";
 import { requestAutoSync } from "../data/sync";
-import { ScreeningRecord, ScreeningSummary, ScreeningTrendPoint } from "../data/types";
+import {
+  ScreeningRecord,
+  ScreeningSummary,
+  ScreeningTrendPoint,
+} from "../data/types";
 import { evaluateRuleModel } from "../data/evaluation";
 import StatCard from "../components/StatCard";
 import SectionCard from "../components/SectionCard";
@@ -22,14 +30,34 @@ export default function ReportsScreen() {
   const [exporting, setExporting] = useState(false);
 
   const loadSummary = useCallback(() => {
-    requestAutoSync()
-      .catch(() => undefined)
-      .then(() => Promise.all([getScreeningSummary(), getScreeningTrends(7), listDueFollowUps(5)]))
+    // Load local data immediately — never block reports on sync.
+    Promise.all([
+      getScreeningSummary(),
+      getScreeningTrends(7),
+      listDueFollowUps(5),
+    ])
       .then(([nextSummary, nextTrends, nextDue]) => {
         setSummary(nextSummary);
         setTrends(nextTrends);
         setDueFollowUps(nextDue);
-      });
+      })
+      .catch(() => undefined);
+    // Then refresh once sync completes in the background.
+    requestAutoSync()
+      .catch(() => undefined)
+      .then(() =>
+        Promise.all([
+          getScreeningSummary(),
+          getScreeningTrends(7),
+          listDueFollowUps(5),
+        ]),
+      )
+      .then(([nextSummary, nextTrends, nextDue]) => {
+        setSummary(nextSummary);
+        setTrends(nextTrends);
+        setDueFollowUps(nextDue);
+      })
+      .catch(() => undefined);
   }, []);
 
   const refresh = useCallback(() => {
@@ -39,7 +67,7 @@ export default function ReportsScreen() {
   useFocusEffect(
     useCallback(() => {
       refresh();
-    }, [refresh])
+    }, [refresh]),
   );
 
   const handleExport = async () => {
@@ -61,31 +89,83 @@ export default function ReportsScreen() {
       title="Reports"
       subtitle="Track screening volume, follow-ups, model metrics, and CSV exports."
     >
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
         <View style={styles.grid}>
           <View style={styles.gridItem}>
-            <StatCard label="Total screenings" value={summary?.total ?? 0} tone="neutral" />
+            <StatCard
+              label="Total screenings"
+              value={summary?.total ?? 0}
+              tone="neutral"
+            />
           </View>
           <View style={styles.gridItem}>
-            <StatCard label="High risk" value={summary?.high ?? 0} tone="high" />
+            <StatCard
+              label="High risk"
+              value={summary?.high ?? 0}
+              tone="high"
+            />
           </View>
           <View style={styles.gridItem}>
-            <StatCard label="Moderate risk" value={summary?.moderate ?? 0} tone="moderate" />
+            <StatCard
+              label="Moderate risk"
+              value={summary?.moderate ?? 0}
+              tone="moderate"
+            />
           </View>
           <View style={styles.gridItem}>
             <StatCard label="Low risk" value={summary?.low ?? 0} tone="low" />
           </View>
           <View style={styles.gridItem}>
-            <StatCard label="High-risk rate" value={`${summary?.highRiskRate ?? 0}%`} tone="high" />
+            <StatCard
+              label="High-risk rate"
+              value={`${summary?.highRiskRate ?? 0}%`}
+              tone="high"
+            />
           </View>
           <View style={styles.gridItem}>
-            <StatCard label="Last 7 days" value={summary?.lastSevenDays ?? 0} tone="neutral" />
+            <StatCard
+              label="Last 7 days"
+              value={summary?.lastSevenDays ?? 0}
+              tone="neutral"
+            />
           </View>
           <View style={styles.gridItem}>
-            <StatCard label="Due follow-ups" value={summary?.dueToday ?? 0} tone="moderate" />
+            <StatCard
+              label="Due follow-ups"
+              value={summary?.dueToday ?? 0}
+              tone="moderate"
+            />
           </View>
           <View style={styles.gridItem}>
-            <StatCard label="Confirmed/referrals" value={`${summary?.confirmed ?? 0}/${summary?.referred ?? 0}`} tone="low" />
+            <StatCard
+              label="Confirmed/referrals"
+              value={`${summary?.confirmed ?? 0}/${summary?.referred ?? 0}`}
+              tone="low"
+            />
+          </View>
+          <View style={styles.gridItem}>
+            <StatCard
+              label="Referral completion"
+              value={`${summary?.referralCompletionRate ?? 0}%`}
+              tone="low"
+            />
+          </View>
+          <View style={styles.gridItem}>
+            <StatCard
+              label="Testing pending"
+              value={summary?.testingPending ?? 0}
+              tone="moderate"
+            />
+          </View>
+          <View style={styles.gridItem}>
+            <StatCard
+              label="Overdue"
+              value={summary?.overdue ?? 0}
+              tone="high"
+            />
           </View>
         </View>
 
@@ -94,13 +174,22 @@ export default function ReportsScreen() {
             dueFollowUps.map((item) => (
               <View key={item.id} style={styles.followUpRow}>
                 <View style={styles.followUpCopy}>
-                  <Text style={styles.followUpTitle}>{item.patientCode || "Uncoded patient"}</Text>
+                  <Text style={styles.followUpTitle}>
+                    {item.patientCode || "Uncoded patient"}
+                  </Text>
                   <Text style={styles.followUpText}>
-                    {item.level.toUpperCase()} risk · {item.caseStatus.replace("_", " ")} · due{" "}
-                    {item.followUpAt ? formatDateTime(item.followUpAt) : "today"}
+                    {item.level.toUpperCase()} risk ·{" "}
+                    {item.caseStatus.replace("_", " ")} · due{" "}
+                    {item.followUpAt
+                      ? formatDateTime(item.followUpAt)
+                      : "today"}
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward-outline" size={18} color={colors.muted} />
+                <Ionicons
+                  name="chevron-forward-outline"
+                  size={18}
+                  color={colors.muted}
+                />
               </View>
             ))
           ) : (
@@ -118,7 +207,8 @@ export default function ReportsScreen() {
                       styles.trendBar,
                       {
                         height: `${Math.max(8, Math.min(100, point.total * 18))}%`,
-                        backgroundColor: point.high > 0 ? colors.danger : colors.primary,
+                        backgroundColor:
+                          point.high > 0 ? colors.danger : colors.primary,
                       },
                     ]}
                   />
@@ -135,11 +225,41 @@ export default function ReportsScreen() {
             <Metric label="Accuracy" value={`${evaluation.accuracy}%`} />
             <Metric label="Sensitivity" value={`${evaluation.sensitivity}%`} />
             <Metric label="Specificity" value={`${evaluation.specificity}%`} />
-            <Metric label="Validation cases" value={String(evaluation.totalCases)} />
+            <Metric label="PPV" value={`${evaluation.ppv}%`} />
+            <Metric label="NPV" value={`${evaluation.npv}%`} />
+            <Metric label="F1 score" value={`${evaluation.f1Score}%`} />
+            <Metric
+              label="Balanced accuracy"
+              value={`${evaluation.balancedAccuracy}%`}
+            />
+            <Metric
+              label="Validation cases"
+              value={String(evaluation.totalCases)}
+            />
+          </View>
+          <View style={styles.confusionGrid}>
+            <Metric
+              label="True positive"
+              value={String(evaluation.truePositive)}
+            />
+            <Metric
+              label="False positive"
+              value={String(evaluation.falsePositive)}
+            />
+            <Metric
+              label="False negative"
+              value={String(evaluation.falseNegative)}
+            />
+            <Metric
+              label="True negative"
+              value={String(evaluation.trueNegative)}
+            />
           </View>
           <Text style={styles.sectionText}>
-            These metrics are computed from embedded guideline-based validation cases and support the
-            methodology requirement for diagnostic logic evaluation.
+            Dataset: {evaluation.datasetName}. Evaluated{" "}
+            {evaluation.evaluatedAt} using {evaluation.ruleVersion}. Sensitivity
+            supports early detection by measuring how often actionable
+            presumptive TB cases are flagged.
           </Text>
         </SectionCard>
 
@@ -154,7 +274,6 @@ export default function ReportsScreen() {
             loading={exporting}
           />
         </SectionCard>
-
       </ScrollView>
     </ScreenShell>
   );
@@ -251,6 +370,12 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   metricGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginBottom: 14,
+  },
+  confusionGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 10,

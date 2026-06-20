@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, AppState, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  AppState,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
@@ -16,6 +22,7 @@ import NewScreeningScreen from "./src/screens/NewScreeningScreen";
 import HistoryScreen from "./src/screens/HistoryScreen";
 import ReportsScreen from "./src/screens/ReportsScreen";
 import ScreeningResultScreen from "./src/screens/ScreeningResultScreen";
+import SettingsScreen from "./src/screens/SettingsScreen";
 import AboutScreen from "./src/screens/AboutScreen";
 import WelcomeScreen from "./src/screens/WelcomeScreen";
 
@@ -32,7 +39,11 @@ const tabIcons: Record<
   Screening: { active: "clipboard", inactive: "clipboard-outline" },
   History: { active: "time", inactive: "time-outline" },
   Reports: { active: "bar-chart", inactive: "bar-chart-outline" },
-  About: { active: "information-circle", inactive: "information-circle-outline" },
+  Settings: { active: "settings", inactive: "settings-outline" },
+  About: {
+    active: "information-circle",
+    inactive: "information-circle-outline",
+  },
 };
 
 function TabNavigator() {
@@ -42,24 +53,56 @@ function TabNavigator() {
         headerShown: false,
         tabBarIcon: ({ color, focused, size }) => {
           const icon = tabIcons[route.name];
-          return <Ionicons name={focused ? icon.active : icon.inactive} color={color} size={size} />;
+          return (
+            <Ionicons
+              name={focused ? icon.active : icon.inactive}
+              color={color}
+              size={size}
+            />
+          );
         },
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
-          height: 68,
+          height: 72,
           paddingTop: 8,
-          paddingBottom: 10,
+          paddingBottom: 12,
+          shadowColor: colors.shadow,
+          shadowOpacity: 0.08,
+          shadowRadius: 18,
+          shadowOffset: { width: 0, height: -6 },
+          elevation: 8,
         },
         tabBarLabelStyle: { fontWeight: "800", fontSize: 12 },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
       })}
     >
-      <Tab.Screen name="Screening" component={NewScreeningScreen} options={{ title: "New Screening" }} />
-      <Tab.Screen name="History" component={HistoryScreen} options={{ title: "History" }} />
-      <Tab.Screen name="Reports" component={ReportsScreen} options={{ title: "Reports" }} />
-      <Tab.Screen name="About" component={AboutScreen} options={{ title: "About" }} />
+      <Tab.Screen
+        name="Screening"
+        component={NewScreeningScreen}
+        options={{ title: "New Screening" }}
+      />
+      <Tab.Screen
+        name="History"
+        component={HistoryScreen}
+        options={{ title: "History" }}
+      />
+      <Tab.Screen
+        name="Reports"
+        component={ReportsScreen}
+        options={{ title: "Reports" }}
+      />
+      <Tab.Screen
+        name="Settings"
+        component={SettingsScreen}
+        options={{ title: "Settings" }}
+      />
+      <Tab.Screen
+        name="About"
+        component={AboutScreen}
+        options={{ title: "About" }}
+      />
     </Tab.Navigator>
   );
 }
@@ -115,7 +158,7 @@ export default function App() {
         notification: colors.accent,
       },
     }),
-    []
+    [],
   );
 
   if (dbError) {

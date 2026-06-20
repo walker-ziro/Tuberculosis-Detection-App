@@ -29,11 +29,11 @@
       "expo-status-bar",
       "expo-font"
     ],
+    "owner": "walkertech002",
     "extra": {
       "eas": {
-        "projectId": "720a75fa-582e-417f-a788-46388f083b45"
+        "projectId": "27386144-a9e3-44fb-8acf-468be1cbc2e9"
       }
-    },
-    "owner": "walkertech001"
+    }
   }
 }

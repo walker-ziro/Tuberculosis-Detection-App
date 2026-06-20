@@ -1,5 +1,11 @@
 import React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, ViewStyle } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  ViewStyle,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import { colors } from "../theme/colors";
@@ -47,10 +53,21 @@ export default function ActionButton({
         <Ionicons
           name={icon}
           size={18}
-          color={isPrimary ? "#ffffff" : variant === "danger" ? colors.danger : colors.primary}
+          color={
+            isPrimary
+              ? "#ffffff"
+              : variant === "danger"
+                ? colors.danger
+                : colors.primary
+          }
         />
       )}
-      <Text style={[styles.label, isPrimary ? styles.labelPrimary : styles.labelSecondary]}>
+      <Text
+        style={[
+          styles.label,
+          isPrimary ? styles.labelPrimary : styles.labelSecondary,
+        ]}
+      >
         {label}
       </Text>
     </Pressable>
@@ -75,7 +92,7 @@ const variantStyles = StyleSheet.create({
 const styles = StyleSheet.create({
   button: {
     minHeight: 48,
-    borderRadius: 8,
+    borderRadius: 14,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -93,7 +110,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 15,
-    fontWeight: "800",
+    fontWeight: "900",
   },
   labelPrimary: {
     color: "#ffffff",
